@@ -1,8 +1,130 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
+import { COLS, ROWS } from './utils/gameLogic';
 
-test('renders learn react link', () => {
-  render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+describe('Connect Four App', () => {
+  test('renders a 42-cell board and 7 column drop indicators', () => {
+    render(<App />);
+    const cells = screen.getAllByTestId(/^cell-\d+-\d+$/);
+    expect(cells).toHaveLength(ROWS * COLS);
+    expect(cells).toHaveLength(42);
+
+    const indicators = screen.getAllByTestId(/^col-indicator-\d+$/);
+    expect(indicators).toHaveLength(7);
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "Player 1's Turn (Red)"
+    );
+  });
+
+  test('supports turn-based column drops, stacking, and undo', () => {
+    render(<App />);
+
+    // Player 1 drops in column 0 -> bottom row (5, 0)
+    fireEvent.click(screen.getByTestId('cell-0-0'));
+    expect(screen.getByTestId('cell-5-0')).toHaveAttribute('data-player', '1');
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "Player 2's Turn (Yellow)"
+    );
+
+    // Player 2 drops in column 0 -> stacks at row (4, 0)
+    fireEvent.click(screen.getByTestId('cell-2-0'));
+    expect(screen.getByTestId('cell-4-0')).toHaveAttribute('data-player', '2');
+    expect(screen.getByTestId('moves-count')).toHaveTextContent('2');
+
+    // Undo restores Player 2's turn and clears cell (4, 0)
+    fireEvent.click(screen.getByRole('button', { name: /undo last move/i }));
+    expect(screen.getByTestId('cell-4-0')).toHaveAttribute(
+      'data-player',
+      'empty'
+    );
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "Player 2's Turn (Yellow)"
+    );
+    expect(screen.getByTestId('moves-count')).toHaveTextContent('1');
+  });
+
+  test('detects a win, highlights 4 winning cells, updates score, and supports play again', () => {
+    render(<App />);
+
+    // P1: col 0 (5,0), P2: col 0 (4,0)
+    // P1: col 1 (5,1), P2: col 1 (4,1)
+    // P1: col 2 (5,2), P2: col 2 (4,2)
+    // P1: col 3 (5,3) -> horizontal win
+    fireEvent.click(screen.getByTestId('col-indicator-0'));
+    fireEvent.click(screen.getByTestId('col-indicator-0'));
+    fireEvent.click(screen.getByTestId('col-indicator-1'));
+    fireEvent.click(screen.getByTestId('col-indicator-1'));
+    fireEvent.click(screen.getByTestId('col-indicator-2'));
+    fireEvent.click(screen.getByTestId('col-indicator-2'));
+    fireEvent.click(screen.getByTestId('col-indicator-3'));
+
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      'Player 1 Wins!'
+    );
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
+
+    for (let c = 0; c < 4; c += 1) {
+      expect(screen.getByTestId(`cell-5-${c}`)).toHaveAttribute(
+        'data-winning',
+        'true'
+      );
+    }
+
+    // Play Again resets board, alternates starter to Player 2, keeps score
+    fireEvent.click(screen.getByRole('button', { name: /start a new round/i }));
+    expect(screen.getByTestId('cell-5-0')).toHaveAttribute(
+      'data-player',
+      'empty'
+    );
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "Player 2's Turn (Yellow)"
+    );
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
+
+    // Reset Scores clears scores and returns turn to Player 1
+    fireEvent.click(
+      screen.getByRole('button', { name: /reset all scores and board/i })
+    );
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('0');
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "Player 1's Turn (Red)"
+    );
+  });
+
+  test('detects a full-board draw without any winner', () => {
+    render(<App />);
+
+    // Verified 42-move draw sequence:
+    // Cols 0,1,4,5 = [1,2,1,2,1,2] bottom-to-top; Cols 2,3,6 = [2,1,2,1,2,1].
+    // Max consecutive discs in any horizontal, vertical, or diagonal line is 2.
+    const drawMoves = [
+      0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0,
+      1, 3, 3, 1, 1, 3, 3, 1, 1, 3, 3, 1,
+      4, 6, 6, 4, 4, 6, 6, 4, 4, 6, 6, 4,
+      5, 5, 5, 5, 5, 5,
+    ];
+
+    drawMoves.forEach((col) => {
+      fireEvent.click(screen.getByTestId(`col-indicator-${col}`));
+    });
+
+    expect(screen.getByTestId('moves-count')).toHaveTextContent('42');
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "It's a Draw! Board Full"
+    );
+    expect(screen.getByTestId('draws-count')).toHaveTextContent('1');
+  });
+
+  test('opens and closes the rules modal', () => {
+    render(<App />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /how to play connect four/i })
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /got it/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

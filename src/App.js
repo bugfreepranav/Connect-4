@@ -1,24 +1,70 @@
-import logo from './logo.svg';
+import React, { useState } from 'react';
+import { GameProvider, useGame } from './context/GameContext';
+import GameHeader from './components/GameHeader';
+import ScoreBoard from './components/ScoreBoard';
+import GameBoard from './components/GameBoard';
+import GameControls from './components/GameControls';
+import RulesModal from './components/RulesModal';
 import './App.css';
 
-function App() {
+function ConnectFourShell() {
+  const {
+    currentPlayer,
+    winner,
+    isDraw,
+    scores,
+    history,
+    canUndo,
+    undoMove,
+    startNewRound,
+    resetGame,
+  } = useGame();
+
+  const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const isRoundOver = winner !== null || isDraw;
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
+    <div className="app-shell">
+      <main className="game-container">
+        <GameHeader
+          currentPlayer={currentPlayer}
+          winner={winner}
+          isDraw={isDraw}
+        />
+
+        <ScoreBoard
+          scores={scores}
+          currentPlayer={currentPlayer}
+          winner={winner}
+          isDraw={isDraw}
+          moveCount={history.length}
+        />
+
+        <GameBoard />
+
+        <GameControls
+          canUndo={canUndo}
+          isRoundOver={isRoundOver}
+          onUndo={undoMove}
+          onNewRound={startNewRound}
+          onResetGame={resetGame}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
+      </main>
+
+      <RulesModal
+        isOpen={isRulesOpen}
+        onClose={() => setIsRulesOpen(false)}
+      />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <GameProvider>
+      <ConnectFourShell />
+    </GameProvider>
   );
 }
 

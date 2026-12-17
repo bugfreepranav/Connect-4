@@ -1,71 +1,83 @@
-import React from "react";
-import GameCircle from "./GameCircle";
-const GameBoard = () => { 
-    const style={
-    display:'grid',
-    gridTemplateColumns :'1fr 1fr 1fr 1fr',
-    gridTemplateRows :'1fr 1fr 1fr 1fr',
-    padding: 20,
-    width:'500px',
-    position:'absolute',
-    left:'50%',
-    marginLeft:'-250px',
-    top:'20%'
- }
+import React, { useMemo, useState } from 'react';
+import { useGame } from '../context/GameContext';
+import { getAvailableRow } from '../utils/gameLogic';
+import ColumnIndicators from './ColumnIndicators';
+import GameCircle from './GameCircle';
 
-    return (
-    <div style={style}>
-        <GameCircle id={1}color="red" >
-           
-           
-        </GameCircle>
-        <GameCircle id={2}  color="blue">
-            
-        </GameCircle>
-        <GameCircle id={3}color="red"  >
-            
-        </GameCircle>
-        <GameCircle id={4} color="blue" >
-            
-        </GameCircle>
-        <GameCircle id={5}color="red"  >
-        
-        </GameCircle>
-        <GameCircle id={6} color="blue" >
-            
-        </GameCircle>
-        <GameCircle id={7}color="red"  >
-            
-        </GameCircle>
-        <GameCircle id={8} color="blue">
-            
-        </GameCircle>
-        <GameCircle id={9}color="red" >
-           
-           
-        </GameCircle>
-        <GameCircle id={10}  color="blue">
-            
-        </GameCircle>
-        <GameCircle id={11}color="red"  >
-            
-        </GameCircle>
-        <GameCircle id={12} color="blue" >
-            
-        </GameCircle>
-        <GameCircle id={13}color="red"  >
-        
-        </GameCircle>
-        <GameCircle id={14} color="blue" >
-            
-        </GameCircle>
-        <GameCircle id={15}color="red"  >
-            
-        </GameCircle>
-        <GameCircle id={16} color="blue">
-            
-        </GameCircle>
-    </div>
-    )
+/**
+ * Renders the 7x6 (42-cell) Connect Four board and interactive column indicators.
+ */
+export function GameBoard() {
+  const {
+    board,
+    currentPlayer,
+    winner,
+    winningCells,
+    isDraw,
+    lastMove,
+    dropDisc,
+  } = useGame();
+
+  const [hoveredCol, setHoveredCol] = useState(null);
+  const isRoundOver = winner !== null || isDraw;
+
+  const winningKeySet = useMemo(
+    () => new Set(winningCells.map(([r, c]) => `${r}-${c}`)),
+    [winningCells]
+  );
+
+  const handleSelectCol = (col) => {
+    if (!isRoundOver) {
+      dropDisc(col);
+    }
+  };
+
+  return (
+    <section
+      className="board-wrapper"
+      aria-label="Connect Four board"
+      onMouseLeave={() => setHoveredCol(null)}
+    >
+      <ColumnIndicators
+        board={board}
+        currentPlayer={currentPlayer}
+        hoveredCol={hoveredCol}
+        isRoundOver={isRoundOver}
+        onSelectCol={handleSelectCol}
+        onHoverCol={setHoveredCol}
+      />
+
+      <div className="game-board" role="grid" aria-label="6 by 7 Connect Four grid">
+        {board.map((rowValues, rowIndex) =>
+          rowValues.map((cellValue, colIndex) => {
+            const cellKey = `${rowIndex}-${colIndex}`;
+            const isWinning = winningKeySet.has(cellKey);
+            const isLatest =
+              Boolean(lastMove) &&
+              lastMove.row === rowIndex &&
+              lastMove.col === colIndex;
+            const isColPlayable =
+              !isRoundOver && getAvailableRow(board, colIndex) !== -1;
+
+            return (
+              <GameCircle
+                key={cellKey}
+                row={rowIndex}
+                col={colIndex}
+                value={cellValue}
+                isWinning={isWinning}
+                isLatest={isLatest}
+                isColumnHighlighted={isColPlayable && hoveredCol === colIndex}
+                disabled={!isColPlayable}
+                onColumnSelect={handleSelectCol}
+                onColumnHover={setHoveredCol}
+              />
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
 }
+
 export default GameBoard;
