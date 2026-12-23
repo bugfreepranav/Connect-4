@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import { COLS, ROWS } from './utils/gameLogic';
 
@@ -126,5 +126,96 @@ describe('Connect Four App', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /got it/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('supports single-player vs AI mode, AI turn, paired undo, and difficulty switching', () => {
+    jest.useFakeTimers();
+    try {
+      render(<App />);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /play single-player mode against ai/i })
+      );
+      expect(screen.getByText('You')).toBeInTheDocument();
+      expect(screen.getByText('AI')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /set ai difficulty to easy/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /set ai difficulty to medium/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /set ai difficulty to hard/i })
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Your Turn (Red)'
+      );
+
+      // Human drops in column 3; board locks and shows AI thinking until timer fires
+      fireEvent.click(screen.getByTestId('col-indicator-3'));
+      expect(screen.getByTestId('cell-5-3')).toHaveAttribute('data-player', '1');
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+      expect(screen.getByTestId('col-indicator-0')).toBeDisabled();
+      expect(screen.getByRole('button', { name: /undo last move/i })).toBeDisabled();
+
+      // Advance timer so AI places its response disc
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('2');
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Your Turn (Red)'
+      );
+
+      // Undo in AI mode removes both AI's reply and human's move
+      fireEvent.click(screen.getByRole('button', { name: /undo last move/i }));
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('0');
+      expect(screen.getByTestId('cell-5-3')).toHaveAttribute(
+        'data-player',
+        'empty'
+      );
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Your Turn (Red)'
+      );
+
+      // Switching back to 2 Players during AI turn cancels pending AI move cleanly
+      fireEvent.click(screen.getByTestId('col-indicator-2'));
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /play two-player mode/i })
+      );
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('0');
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        "Player 1's Turn (Red)"
+      );
+      // Also test switching difficulty and that Play Again lets AI start first
+      fireEvent.click(
+        screen.getByRole('button', { name: /play single-player mode against ai/i })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /set ai difficulty to easy/i })
+      );
+      expect(
+        screen.getByRole('button', { name: /set ai difficulty to easy/i })
+      ).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByRole('button', { name: /start a new round/i }));
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('1');
+      expect(screen.getByRole('button', { name: /undo last move/i })).toBeDisabled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

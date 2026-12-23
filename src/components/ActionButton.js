@@ -11,6 +11,7 @@ export function ActionButton({
   size = 'md',
   type = 'button',
   ariaLabel,
+  ariaPressed,
   className = '',
 }) {
   return (
@@ -20,6 +21,7 @@ export function ActionButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-pressed={ariaPressed}
     >
       {children}
     </button>

@@ -1,5 +1,6 @@
 import React from 'react';
-import { PLAYER_1, PLAYER_2 } from '../utils/gameLogic';
+import { PLAYER_1, PLAYER_2, PLAYERS } from '../utils/gameLogic';
+import { AI_DIFFICULTIES } from '../utils/aiPlayer';
 import PlayerBadge from './PlayerBadge';
 
 /**
@@ -11,8 +12,13 @@ export function ScoreBoard({
   winner,
   isDraw,
   moveCount,
+  isAiMode = false,
+  aiDifficulty = 'medium',
 }) {
   const isRoundOver = winner !== null || isDraw;
+  const difficultyLabel = (
+    AI_DIFFICULTIES[aiDifficulty] || AI_DIFFICULTIES.medium
+  ).label;
 
   return (
     <section className="scoreboard" aria-label="Scoreboard">
@@ -21,6 +27,7 @@ export function ScoreBoard({
         score={scores[PLAYER_1]}
         isActive={!isRoundOver && currentPlayer === PLAYER_1}
         isWinner={winner === PLAYER_1}
+        displayName={isAiMode ? 'You' : undefined}
       />
       <div className="scoreboard__center">
         <div className="scoreboard__stat">
@@ -42,6 +49,12 @@ export function ScoreBoard({
         score={scores[PLAYER_2]}
         isActive={!isRoundOver && currentPlayer === PLAYER_2}
         isWinner={winner === PLAYER_2}
+        displayName={isAiMode ? 'AI' : undefined}
+        subtitle={
+          isAiMode
+            ? `${PLAYERS[PLAYER_2].colorLabel} · ${difficultyLabel}`
+            : undefined
+        }
       />
     </section>
   );

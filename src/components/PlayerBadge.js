@@ -5,8 +5,17 @@ import DiscToken from './DiscToken';
 /**
  * Reusable player card showing disc color, name, score, and turn/win status.
  */
-export function PlayerBadge({ playerId, score, isActive, isWinner }) {
+export function PlayerBadge({
+  playerId,
+  score,
+  isActive,
+  isWinner,
+  displayName,
+  subtitle,
+}) {
   const player = PLAYERS[playerId];
+  const name = displayName || player.name;
+  const colorText = subtitle || player.colorLabel;
   const classes = [
     'player-badge',
     `player-badge--${player.tokenClass}`,
@@ -21,8 +30,8 @@ export function PlayerBadge({ playerId, score, isActive, isWinner }) {
       <div className="player-badge__identity">
         <DiscToken player={playerId} size="sm" isWinning={isWinner} />
         <div className="player-badge__text">
-          <span className="player-badge__name">{player.name}</span>
-          <span className="player-badge__color">{player.colorLabel}</span>
+          <span className="player-badge__name">{name}</span>
+          <span className="player-badge__color">{colorText}</span>
         </div>
       </div>
       <div className="player-badge__score" aria-label={`${player.name} score`}>
