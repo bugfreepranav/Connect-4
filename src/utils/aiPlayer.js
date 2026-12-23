@@ -236,7 +236,7 @@ export function minimax(
   if (validColumns.length === 0) {
     return { column: -1, score: 0 };
   }
-  if (depth === 0) {
+  if (depth <= 0) {
     return { column: -1, score: evaluateBoard(board, aiPlayer) };
   }
 
@@ -315,7 +315,12 @@ export function chooseAiMove(
     rng = Math.random,
   } = {}
 ) {
-  const preset = AI_DIFFICULTIES[difficulty] || AI_DIFFICULTIES.medium;
+  const preset = Object.prototype.hasOwnProperty.call(
+    AI_DIFFICULTIES,
+    difficulty
+  )
+    ? AI_DIFFICULTIES[difficulty]
+    : AI_DIFFICULTIES.medium;
   const searchDepth = typeof depth === 'number' ? depth : preset.depth;
   const chance =
     typeof randomChance === 'number' ? randomChance : preset.randomChance;
@@ -336,7 +341,10 @@ export function chooseAiMove(
   }
 
   if (chance > 0 && rng() < chance) {
-    const randomIndex = Math.floor(rng() * validColumns.length);
+    const randomIndex = Math.min(
+      validColumns.length - 1,
+      Math.max(0, Math.floor(rng() * validColumns.length))
+    );
     return validColumns[randomIndex];
   }
 

@@ -1,5 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
+import {
+  ACTION_TYPES,
+  createInitialState,
+  gameReducer,
+} from './context/GameContext';
 import { COLS, ROWS } from './utils/gameLogic';
 
 describe('Connect Four App', () => {
@@ -68,6 +73,10 @@ describe('Connect Four App', () => {
         'data-winning',
         'true'
       );
+      expect(screen.getByTestId(`cell-5-${c}`)).toHaveAttribute(
+        'aria-label',
+        expect.stringContaining('winning disc')
+      );
     }
 
     // Play Again resets board, alternates starter to Player 2, keeps score
@@ -119,13 +128,20 @@ describe('Connect Four App', () => {
     render(<App />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /how to play connect four/i })
-    );
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const rulesBtn = screen.getByRole('button', {
+      name: /how to play connect four/i,
+    });
+    rulesBtn.focus();
+    fireEvent.click(rulesBtn);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /got it/i }));
+    const gotItBtn = screen.getByRole('button', { name: /got it/i });
+    expect(gotItBtn).toHaveFocus();
+
+    fireEvent.click(gotItBtn);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(rulesBtn).toHaveFocus();
   });
 
   test('supports single-player vs AI mode, AI turn, paired undo, and difficulty switching', () => {
@@ -138,6 +154,8 @@ describe('Connect Four App', () => {
       );
       expect(screen.getByText('You')).toBeInTheDocument();
       expect(screen.getByText('AI')).toBeInTheDocument();
+      expect(screen.getByLabelText('Your score')).toHaveTextContent('0');
+      expect(screen.getByLabelText('AI score')).toHaveTextContent('0');
       expect(
         screen.getByRole('button', { name: /set ai difficulty to easy/i })
       ).toBeInTheDocument();
@@ -217,5 +235,22 @@ describe('Connect Four App', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('clears column focus preview on blur and ignores prototype difficulty keys', () => {
+    render(<App />);
+    const col0 = screen.getByTestId('col-indicator-0');
+    fireEvent.focus(col0);
+    expect(col0).toHaveClass('column-indicator--active');
+
+    fireEvent.blur(col0, { relatedTarget: document.body });
+    expect(col0).not.toHaveClass('column-indicator--active');
+
+    const initial = createInitialState();
+    const unchanged = gameReducer(initial, {
+      type: ACTION_TYPES.SET_AI_DIFFICULTY,
+      difficulty: 'toString',
+    });
+    expect(unchanged).toBe(initial);
   });
 });

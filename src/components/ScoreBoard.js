@@ -17,7 +17,9 @@ export function ScoreBoard({
 }) {
   const isRoundOver = winner !== null || isDraw;
   const difficultyLabel = (
-    AI_DIFFICULTIES[aiDifficulty] || AI_DIFFICULTIES.medium
+    Object.prototype.hasOwnProperty.call(AI_DIFFICULTIES, aiDifficulty)
+      ? AI_DIFFICULTIES[aiDifficulty]
+      : AI_DIFFICULTIES.medium
   ).label;
 
   return (

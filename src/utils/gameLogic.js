@@ -38,7 +38,7 @@ export function createEmptyBoard() {
  * Return the lowest available row index in a column, or -1 if full/invalid.
  */
 export function getAvailableRow(board, col) {
-  if (col < 0 || col >= COLS) {
+  if (!Number.isInteger(col) || col < 0 || col >= COLS) {
     return -1;
   }
   for (let row = ROWS - 1; row >= 0; row -= 1) {

@@ -34,7 +34,10 @@ export function PlayerBadge({
           <span className="player-badge__color">{colorText}</span>
         </div>
       </div>
-      <div className="player-badge__score" aria-label={`${player.name} score`}>
+      <div
+        className="player-badge__score"
+        aria-label={`${name === 'You' ? 'Your' : name} score`}
+      >
         {score}
       </div>
     </div>

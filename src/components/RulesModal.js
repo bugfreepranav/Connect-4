@@ -1,14 +1,19 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import ActionButton from './ActionButton';
 
 /**
  * Accessible modal dialog explaining Connect Four gameplay rules.
  */
 export function RulesModal({ isOpen, onClose }) {
+  const dialogRef = useRef(null);
+
   useEffect(() => {
     if (!isOpen) {
       return undefined;
     }
+
+    const previousFocus = document.activeElement;
+    dialogRef.current?.querySelector('button')?.focus();
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -17,7 +22,12 @@ export function RulesModal({ isOpen, onClose }) {
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
+      }
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) {
@@ -35,6 +45,7 @@ export function RulesModal({ isOpen, onClose }) {
       }}
     >
       <div
+        ref={dialogRef}
         className="rules-modal"
         role="dialog"
         aria-modal="true"

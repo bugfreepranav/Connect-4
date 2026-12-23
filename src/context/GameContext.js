@@ -204,7 +204,10 @@ export function gameReducer(state, action) {
 
     case ACTION_TYPES.SET_AI_DIFFICULTY: {
       if (
-        !AI_DIFFICULTIES[action.difficulty] ||
+        !Object.prototype.hasOwnProperty.call(
+          AI_DIFFICULTIES,
+          action.difficulty
+        ) ||
         action.difficulty === state.aiDifficulty
       ) {
         return state;
