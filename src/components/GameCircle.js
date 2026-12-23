@@ -9,6 +9,7 @@ export function GameCircle({
   row,
   col,
   value,
+  occupantName,
   isWinning = false,
   isLatest = false,
   isColumnHighlighted = false,
@@ -17,7 +18,7 @@ export function GameCircle({
   onColumnHover,
 }) {
   const occupantLabel = value
-    ? `${PLAYERS[value].name} (${PLAYERS[value].colorLabel})`
+    ? `${occupantName || PLAYERS[value].name} (${PLAYERS[value].colorLabel})`
     : 'Empty';
 
   const classes = [

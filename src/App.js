@@ -60,7 +60,7 @@ function ConnectFourShell() {
           aiDifficulty={aiDifficulty}
         />
 
-        <GameBoard />
+        <GameBoard isModalOpen={isRulesOpen} />
 
         <GameControls
           canUndo={canUndo}

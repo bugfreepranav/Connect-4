@@ -33,6 +33,7 @@ export function ColumnIndicators({
             onFocus={() => onHoverCol(col)}
             aria-label={`Drop disc in column ${col + 1}`}
             data-testid={`col-indicator-${col}`}
+            data-active={isActive ? 'true' : 'false'}
           >
             {isActive ? (
               <DiscToken player={currentPlayer} size="sm" isPreview />
