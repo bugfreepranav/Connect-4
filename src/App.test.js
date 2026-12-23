@@ -782,4 +782,39 @@ describe('Connect Four App', () => {
       jest.useRealTimers();
     }
   });
+
+  test('renders aria-hidden win-line overlay on win and hides it during earlier replay steps or undo', () => {
+    render(<App />);
+    expect(screen.queryByTestId('win-line-overlay')).not.toBeInTheDocument();
+
+    [0, 0, 1, 1, 2, 2, 3].forEach((col) => {
+      fireEvent.click(screen.getByTestId(`col-indicator-${col}`));
+    });
+
+    const overlay = screen.getByTestId('win-line-overlay');
+    const line = screen.getByTestId('win-line');
+    expect(overlay).toHaveAttribute('aria-hidden', 'true');
+    expect(line).toHaveAttribute('x1', '0.5');
+    expect(line).toHaveAttribute('y1', '5.5');
+    expect(line).toHaveAttribute('x2', '3.5');
+    expect(line).toHaveAttribute('y2', '5.5');
+
+    // Step back in replay hides win line; stepping forward restores it
+    fireEvent.click(
+      screen.getByRole('button', { name: /step backward in move history/i })
+    );
+    expect(screen.queryByTestId('win-line-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /step forward in replay/i })
+    );
+    expect(screen.getByTestId('win-line-overlay')).toBeInTheDocument();
+
+    // Exit replay and undo removes win line
+    fireEvent.click(
+      screen.getByRole('button', { name: /exit replay and return to live game/i })
+    );
+    fireEvent.click(screen.getByRole('button', { name: /undo last move/i }));
+    expect(screen.queryByTestId('win-line-overlay')).not.toBeInTheDocument();
+  });
 });

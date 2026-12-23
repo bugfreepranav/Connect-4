@@ -305,6 +305,7 @@ body {
 }
 
 .game-board {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -319,6 +320,25 @@ body {
   border: 2px solid rgba(96, 165, 250, 0.35);
   box-shadow: 0 18px 36px rgba(2, 6, 23, 0.55),
     inset 0 2px 4px rgba(255, 255, 255, 0.18);
+}
+
+.win-line-overlay {
+  position: absolute;
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.win-line-overlay__line {
+  stroke: #ffffff;
+  stroke-width: 0.14;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 0.12px rgba(255, 255, 255, 0.9));
+  animation: win-line-draw 0.45s ease-out forwards;
 }
 
 .game-board__row {
@@ -413,6 +433,27 @@ body {
 
 .disc-token--winning {
   box-shadow: 0 0 0 3px #ffffff, 0 0 16px rgba(255, 255, 255, 0.85);
+  animation: win-pulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes win-pulse {
+  from {
+    box-shadow: 0 0 0 3px #ffffff, 0 0 10px rgba(255, 255, 255, 0.65);
+    transform: scale(1);
+  }
+  to {
+    box-shadow: 0 0 0 4px #fef08a, 0 0 20px rgba(254, 240, 138, 0.95);
+    transform: scale(1.04);
+  }
+}
+
+@keyframes win-line-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @keyframes disc-drop {
@@ -659,6 +700,12 @@ body {
     gap: 5px;
   }
 
+  .win-line-overlay {
+    inset: 10px;
+    width: calc(100% - 20px);
+    height: calc(100% - 20px);
+  }
+
   .game-controls {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -668,5 +715,18 @@ body {
   .action-btn--md {
     padding: 10px 12px;
     font-size: 0.85rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc-token--preview,
+  .disc-token--latest,
+  .disc-token--winning {
+    animation: none;
+  }
+
+  .win-line-overlay__line {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 }

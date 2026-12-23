@@ -193,6 +193,25 @@ export function GameBoard({ isModalOpen = false }) {
         role="grid"
         aria-label="6 by 7 Connect Four grid"
       >
+        {displayWinningCells.length >= 2 && (
+          <svg
+            className="win-line-overlay"
+            viewBox="0 0 7 6"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            data-testid="win-line-overlay"
+          >
+            <line
+              className="win-line-overlay__line"
+              data-testid="win-line"
+              x1={displayWinningCells[0][1] + 0.5}
+              y1={displayWinningCells[0][0] + 0.5}
+              x2={displayWinningCells[displayWinningCells.length - 1][1] + 0.5}
+              y2={displayWinningCells[displayWinningCells.length - 1][0] + 0.5}
+              pathLength={1}
+            />
+          </svg>
+        )}
         {displayBoard.map((rowValues, rowIndex) => (
           <div key={rowIndex} className="game-board__row" role="row">
             {rowValues.map((cellValue, colIndex) => {
