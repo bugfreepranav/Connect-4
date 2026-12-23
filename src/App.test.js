@@ -2,12 +2,17 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import {
   ACTION_TYPES,
+  SCORES_STORAGE_KEY,
   createInitialState,
   gameReducer,
+  loadScores,
 } from './context/GameContext';
-import { COLS, ROWS } from './utils/gameLogic';
+import { COLS, PLAYER_1, PLAYER_2, ROWS } from './utils/gameLogic';
 
 describe('Connect Four App', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
   test('renders a 42-cell board and 7 column drop indicators', () => {
     render(<App />);
     const cells = screen.getAllByTestId(/^cell-\d+-\d+$/);
@@ -252,5 +257,168 @@ describe('Connect Four App', () => {
       difficulty: 'toString',
     });
     expect(unchanged).toBe(initial);
+  });
+
+  test('persists scores to localStorage and guards corrupted stored values', () => {
+    const { unmount } = render(<App />);
+
+    // Quick P1 horizontal win along bottom row
+    [0, 0, 1, 1, 2, 2, 3].forEach((col) => {
+      fireEvent.click(screen.getByTestId(`col-indicator-${col}`));
+    });
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
+    expect(JSON.parse(window.localStorage.getItem(SCORES_STORAGE_KEY))).toEqual({
+      [PLAYER_1]: 1,
+      [PLAYER_2]: 0,
+      draws: 0,
+    });
+
+    // Remounting reads persisted score back
+    unmount();
+    render(<App />);
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
+
+    // Reset clears persisted scores too
+    fireEvent.click(
+      screen.getByRole('button', { name: /reset all scores and board/i })
+    );
+    expect(JSON.parse(window.localStorage.getItem(SCORES_STORAGE_KEY))).toEqual({
+      [PLAYER_1]: 0,
+      [PLAYER_2]: 0,
+      draws: 0,
+    });
+
+    // Corrupted JSON, arrays, negative numbers, and non-integers fall back safely
+    window.localStorage.setItem(SCORES_STORAGE_KEY, '{not-valid-json');
+    expect(loadScores()).toEqual({ [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 });
+
+    window.localStorage.setItem(SCORES_STORAGE_KEY, JSON.stringify([1, 2, 3]));
+    expect(loadScores()).toEqual({ [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 });
+
+    window.localStorage.setItem(
+      SCORES_STORAGE_KEY,
+      JSON.stringify({ [PLAYER_1]: -3, [PLAYER_2]: 2.5, draws: 4 })
+    );
+    expect(loadScores()).toEqual({ [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 4 });
+  });
+
+  test('renders valid ARIA grid hierarchy with 6 rows and 42 gridcells', () => {
+    render(<App />);
+    const grid = screen.getByRole('grid', {
+      name: /6 by 7 connect four grid/i,
+    });
+    const rows = screen.getAllByRole('row');
+    const cells = screen.getAllByRole('gridcell');
+    expect(grid).toBeInTheDocument();
+    expect(rows).toHaveLength(6);
+    expect(cells).toHaveLength(42);
+    rows.forEach((row) => {
+      expect(row.querySelectorAll('[role="gridcell"]')).toHaveLength(7);
+    });
+  });
+
+  test('supports keyboard play (1-7, ArrowLeft/ArrowRight, Enter/Space) and ignores blocked states', () => {
+    jest.useFakeTimers();
+    try {
+      render(<App />);
+
+      // Number key '3' drops Player 1 in column index 2
+      fireEvent.keyDown(document.body, { key: '3' });
+      expect(screen.getByTestId('cell-5-2')).toHaveAttribute('data-player', '1');
+      expect(screen.getByTestId('cell-5-2')).toHaveAttribute(
+        'aria-label',
+        'Row 6, Column 3: Player 1 (Red)'
+      );
+
+      // ArrowRight moves focus/active indicator to column index 3; ArrowLeft returns to 2
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+      expect(screen.getByTestId('col-indicator-3')).toHaveAttribute(
+        'data-active',
+        'true'
+      );
+      expect(screen.getByTestId('col-indicator-3')).toHaveFocus();
+
+      fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+      expect(screen.getByTestId('col-indicator-2')).toHaveAttribute(
+        'data-active',
+        'true'
+      );
+
+      // Enter on non-button target drops in active column (2 -> stacks at row 4)
+      fireEvent.keyDown(document.body, { key: 'Enter' });
+      expect(screen.getByTestId('cell-4-2')).toHaveAttribute('data-player', '2');
+
+      // Space on non-button target drops in active column (2 -> stacks at row 3)
+      fireEvent.keyDown(document.body, { key: ' ' });
+      expect(screen.getByTestId('cell-3-2')).toHaveAttribute('data-player', '1');
+
+      // Keys are ignored while RulesModal is open; Escape closes modal and Tab stays trapped
+      const rulesBtn = screen.getByRole('button', {
+        name: /how to play connect four/i,
+      });
+      fireEvent.click(rulesBtn);
+      const gotItBtn = screen.getByRole('button', { name: /got it/i });
+      expect(gotItBtn).toHaveFocus();
+      fireEvent.keyDown(gotItBtn, { key: 'Tab' });
+      expect(gotItBtn).toHaveFocus();
+      fireEvent.keyDown(gotItBtn, { key: 'Tab', shiftKey: true });
+      expect(gotItBtn).toHaveFocus();
+
+      fireEvent.keyDown(document.body, { key: '1' });
+      expect(screen.getByTestId('cell-5-0')).toHaveAttribute(
+        'data-player',
+        'empty'
+      );
+      fireEvent.keyDown(gotItBtn, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      // Win the round via keyboard and verify keys are ignored after game over
+      fireEvent.keyDown(document.body, { key: '1' }); // P2 -> (5,0)
+      fireEvent.keyDown(document.body, { key: '2' }); // P1 -> (5,1)
+      fireEvent.keyDown(document.body, { key: '1' }); // P2 -> (4,0)
+      fireEvent.keyDown(document.body, { key: '4' }); // P1 -> (5,3)
+      fireEvent.keyDown(document.body, { key: '1' }); // P2 -> (3,0)
+      fireEvent.keyDown(document.body, { key: '6' }); // P1 -> (5,5)
+      fireEvent.keyDown(document.body, { key: '1' }); // P2 -> (2,0) vertical win
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Player 2 Wins!'
+      );
+      const movesBefore = screen.getByTestId('moves-count').textContent;
+      fireEvent.keyDown(document.body, { key: '7' });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent(movesBefore);
+
+      // In vs AI mode, aria-labels reflect You/AI and keys are ignored during AI turn
+      fireEvent.click(
+        screen.getByRole('button', { name: /play single-player mode against ai/i })
+      );
+      fireEvent.keyDown(document.body, { key: '4' });
+      expect(screen.getByTestId('cell-5-3')).toHaveAttribute(
+        'aria-label',
+        'Row 6, Column 4: You (Red)'
+      );
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+      fireEvent.keyDown(document.body, { key: '1' });
+      expect(screen.getByTestId('cell-5-0')).toHaveAttribute(
+        'data-player',
+        'empty'
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('2');
+      const aiCells = screen
+        .getAllByTestId(/^cell-\d+-\d+$/)
+        .filter((el) => el.getAttribute('data-player') === '2');
+      expect(aiCells).toHaveLength(1);
+      expect(aiCells[0]).toHaveAttribute(
+        'aria-label',
+        expect.stringContaining('AI (Yellow)')
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

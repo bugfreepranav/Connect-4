@@ -25,6 +25,53 @@ export const ACTION_TYPES = {
 };
 
 const AI_MOVE_DELAY_MS = 250;
+export const SCORES_STORAGE_KEY = 'connect4_scores_v1';
+
+function createEmptyScores() {
+  return {
+    [PLAYER_1]: 0,
+    [PLAYER_2]: 0,
+    draws: 0,
+  };
+}
+
+function isNonNegativeInt(value) {
+  return Number.isInteger(value) && value >= 0;
+}
+
+export function loadScores() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return createEmptyScores();
+    }
+    const raw = window.localStorage.getItem(SCORES_STORAGE_KEY);
+    if (!raw) {
+      return createEmptyScores();
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return createEmptyScores();
+    }
+    return {
+      [PLAYER_1]: isNonNegativeInt(parsed[PLAYER_1]) ? parsed[PLAYER_1] : 0,
+      [PLAYER_2]: isNonNegativeInt(parsed[PLAYER_2]) ? parsed[PLAYER_2] : 0,
+      draws: isNonNegativeInt(parsed.draws) ? parsed.draws : 0,
+    };
+  } catch {
+    return createEmptyScores();
+  }
+}
+
+export function saveScores(scores) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.setItem(SCORES_STORAGE_KEY, JSON.stringify(scores));
+  } catch {
+    // Ignore storage quota or disabled-storage errors.
+  }
+}
 
 export function createInitialState(
   overrides = {}
@@ -37,11 +84,7 @@ export function createInitialState(
     winningCells: [],
     isDraw: false,
     history: [],
-    scores: {
-      [PLAYER_1]: 0,
-      [PLAYER_2]: 0,
-      draws: 0,
-    },
+    scores: overrides.scores || createEmptyScores(),
     gameMode: overrides.gameMode || GAME_MODES.PVP,
     aiDifficulty: overrides.aiDifficulty || 'medium',
     aiPlayer: AI_PLAYER,
@@ -226,7 +269,13 @@ export function gameReducer(state, action) {
 const GameContext = createContext(null);
 
 export function GameProvider({ children }) {
-  const [state, dispatch] = useReducer(gameReducer, undefined, createInitialState);
+  const [state, dispatch] = useReducer(gameReducer, undefined, () =>
+    createInitialState({ scores: loadScores() })
+  );
+
+  useEffect(() => {
+    saveScores(state.scores);
+  }, [state.scores]);
 
   const isAiMode = state.gameMode === GAME_MODES.AI;
   const isRoundOver = state.winner !== null || state.isDraw;
