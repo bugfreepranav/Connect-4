@@ -10,20 +10,30 @@ Responsive 42-cell (7×6) Connect Four game built with JavaScript, React, CSS, a
     - **Easy** — depth `2` minimax with `35%` random legal move chance (still takes immediate wins)
     - **Medium** — depth `4` minimax, deterministic (`0%` randomness)
     - **Hard** — depth `6` minimax, deterministic (`0%` randomness)
+- **Keyboard play & accessibility:**
+  - Press `1`–`7` to drop a disc into columns 1–7.
+  - Press `ArrowLeft` / `ArrowRight` to cycle focus and preview across playable columns (wrapping around), then `Enter` or `Space` to drop.
+  - Shortcuts are ignored when the game is over, the Rules modal is open, during the AI's turn, when holding `Ctrl`/`Meta`/`Alt`, or while editing form inputs.
+  - Proper WAI-ARIA `role="grid"` → `role="row"` → `role="gridcell"` semantics, mode-aware `aria-label`s (`You`/`AI` vs `Player 1`/`Player 2`, plus `, winning disc`), and `RulesModal` focus trap with `Escape` close and focus restore.
+- **Persistent per-mode score tracking:**
+  - Wins and draws are persisted separately for `2 Players` (`pvp`) and `vs AI` (`ai`) in `localStorage` under `connect4_scores_v1`, with validation against corrupted JSON, arrays, negative numbers, or non-integers (and legacy flat `{ 1, 2, draws }` migration into `pvp`).
+  - Switching between `2 Players` and `vs AI` resets the active board/round without overwriting the other mode's persisted scores. **Reset Scores** clears only the active mode's scoreboard.
 - **Win & draw detection** across horizontal, vertical, and both diagonal directions with winning-disc highlights and full-board draw handling
-- **Centralized state management** (`useReducer` + React Context in `src/context/GameContext.js`) supporting live turn status, score tracking, alternating starting players between rounds, paired Undo in AI mode, Restart Round / Play Again, Reset Scores, and a Rules modal
+- **Centralized state management** (`useReducer` + React Context in `src/context/GameContext.js`) with alternating starting players between rounds, paired Undo in AI mode, Restart Round / Play Again, Reset Scores, and a Rules modal
 - **Modular UI** with 12 reusable React components under `src/components/` plus `src/App.js`
-- **Responsive design** (`src/App.css`) adapting cleanly across desktop, tablet (`<= 768px`), and mobile (`<= 540px`) viewports using fluid CSS Grid (`minmax(0, 1fr)` and `aspect-ratio: 1 / 1`)
+- **Responsive design** (`src/App.css`) adapting cleanly across desktop, tablet (`<= 768px`), and mobile (`<= 540px`) viewports
 
-## How the Minimax AI Works
-The AI lives in `src/utils/aiPlayer.js` and runs without mutating the board held in React state:
-1. **Board copy & move ordering:** `chooseAiMove` clones the 6×7 board once and iterates legal columns in center-first order (`[3, 2, 4, 1, 5, 0, 6]`), which both speeds up alpha-beta cutoffs and naturally breaks ties toward the center column.
-2. **Immediate win shortcut & Easy randomness:** Before searching deeper, `findImmediateWinningColumn` checks whether the AI has a 1-move win and plays it immediately. On **Easy**, if there is no immediate win and `rng() < 0.35`, it picks a random non-full column.
-3. **Minimax with alpha-beta pruning:** `minimax` recursively simulates alternating maximizing (AI) and minimizing (opponent) turns using in-place make/unmake moves and incremental win detection (`hasWonAt`, checking only the 4 lines through the last dropped disc). Branches are pruned whenever `alpha >= beta`.
-4. **Scoring:**
-   - Terminal wins return `1000000 + depth` (favoring faster wins), losses return `-(1000000 + depth)` (delaying losses), and draws return `0`.
-   - At depth `0`, `evaluateBoard` scores every 4-cell window (`+50` for AI 3-in-a-row with 1 empty, `+10` for 2 with 2 empty, `-80` for opponent 3-in-a-row with 1 empty, `-8` for 2 with 2 empty) plus `±4` per disc in the center column (`col = 3`).
-5. **Turn integration:** `GameContext.js` triggers the AI move inside a `useEffect` after a `250ms` delay (allowing `"AI is thinking..."` to render first) and cleans up the timer on unmount, reset, or mode switch.
+## How the Minimax AI & Web Worker Work
+The search engine lives in `src/utils/aiPlayer.js` and never mutates React state:
+1. **Board copy & move ordering:** `chooseAiMove` clones the 6×7 board once and iterates legal columns in center-first order (`[3, 2, 4, 1, 5, 0, 6]`), speeding up alpha-beta cutoffs and breaking ties toward center.
+2. **Immediate win shortcut & Easy randomness:** `findImmediateWinningColumn` plays any 1-move win immediately. On **Easy**, if no immediate win exists and `rng() < 0.35`, a clamped random playable column is chosen.
+3. **Minimax with alpha-beta pruning:** `minimax` recursively evaluates alternating maximizing (AI) and minimizing (opponent) turns using in-place make/unmake moves and incremental win checking (`hasWonAt` along the 4 lines through the last dropped disc), pruning whenever `alpha >= beta`.
+4. **Scoring:** Terminal wins return `1000000 + depth`, losses return `-(1000000 + depth)`, and draws return `0`. At depth `0`, `evaluateBoard` scores every 4-cell window (`+50` AI 3-in-a-row, `+10` AI 2-in-a-row, `-80` opponent 3-in-a-row, `-8` opponent 2-in-a-row) plus `±4` per center-column disc.
+5. **Off-main-thread Web Worker (Hard) with fallback:**
+   - After a `250ms` turn delay (allowing `"AI is thinking..."` to render), **Hard** (`depth: 6`) spawns a bundled Webpack 5 Web Worker (`src/workers/aiWorker.js` via `src/utils/aiWorkerClient.js`).
+   - **Easy** and **Medium** run synchronously inside the timeout; **Hard** also falls back automatically to synchronous `chooseAiMove` when `Worker` is unavailable (older browsers or Jest), if worker creation/`postMessage` throws, or if `worker.onerror` fires.
+   - Cleanup terminates active workers and checks a monotonic `requestId` so stale results after undo, reset, new round, difficulty change, or mode switch are always ignored.
+   - Note for Jest testing: CRA 5.0.1's Babel/CommonJS Jest transform does not parse `import.meta.url`, so `src/setupTests.js` registers a default `jest.mock('./utils/aiWorkerClient', ...)` returning `null` (individual tests can override it with `mockImplementation`).
 
 ## Run, Test & Build Commands
 Prerequisites: Node.js and npm.
