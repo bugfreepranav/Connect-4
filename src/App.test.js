@@ -208,13 +208,38 @@ describe('Connect Four App', () => {
         'Your Turn (Red)'
       );
 
-      // Switching back to 2 Players during AI turn cancels pending AI move cleanly
+      // Mid-game mode switch requires confirmation; Keep Playing preserves round and resumes AI
       fireEvent.click(screen.getByTestId('col-indicator-2'));
       expect(screen.getByTestId('status-banner')).toHaveTextContent(
         'AI is thinking...'
       );
       fireEvent.click(
         screen.getByRole('button', { name: /play two-player mode/i })
+      );
+      expect(screen.getByTestId('mode-switch-confirm')).toBeInTheDocument();
+      // Pending confirmation pauses AI timer
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('1');
+
+      // Cancel keeps the round alive
+      fireEvent.click(
+        screen.getByRole('button', { name: /keep playing current round/i })
+      );
+      expect(
+        screen.queryByTestId('mode-switch-confirm')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+
+      // Re-open confirmation and confirm switch to 2 Players cleanly
+      fireEvent.click(
+        screen.getByRole('button', { name: /play two-player mode/i })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /confirm switching game mode/i })
       );
       act(() => {
         jest.advanceTimersByTime(300);
@@ -519,7 +544,7 @@ describe('Connect Four App', () => {
       expect(screen.getByTestId('cell-5-2')).toHaveAttribute('data-player', '2');
       expect(workers[0].terminate).toHaveBeenCalledTimes(1);
 
-      // Move 2: switch back to 2 Players while worker is running -> terminates and ignores late reply
+      // Move 2: request switch back to 2 Players while worker is running -> terminates and ignores late reply
       fireEvent.click(screen.getByTestId('col-indicator-3'));
       act(() => {
         jest.advanceTimersByTime(300);
@@ -537,6 +562,11 @@ describe('Connect Four App', () => {
           data: { requestId: secondRequest.requestId, column: 1 },
         });
       });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('3');
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /confirm switching game mode/i })
+      );
       expect(screen.getByTestId('moves-count')).toHaveTextContent('0');
 
       // Move 3: worker error triggers synchronous fallback cleanly
@@ -556,5 +586,79 @@ describe('Connect Four App', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('supports post-game undo rolling back win/draw scores in 2P and AI modes', () => {
+    // 2P win -> undo rolls back winner, highlights, and score
+    render(<App />);
+    [0, 0, 1, 1, 2, 2, 3].forEach((col) => {
+      fireEvent.click(screen.getByTestId(`col-indicator-${col}`));
+    });
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      'Player 1 Wins!'
+    );
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
+
+    const undoBtn = screen.getByRole('button', { name: /undo last move/i });
+    expect(undoBtn).toBeEnabled();
+    fireEvent.click(undoBtn);
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      "Player 1's Turn (Red)"
+    );
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('0');
+    expect(screen.getByTestId('cell-5-3')).toHaveAttribute(
+      'data-player',
+      'empty'
+    );
+    expect(screen.getByTestId('cell-5-0')).toHaveAttribute(
+      'data-winning',
+      'false'
+    );
+
+    // 2P draw -> undo decrements draw count and resumes play
+    let drawState = createInitialState();
+    const drawMoves = [
+      0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0,
+      1, 3, 3, 1, 1, 3, 3, 1, 1, 3, 3, 1,
+      4, 6, 6, 4, 4, 6, 6, 4, 4, 6, 6, 4,
+      5, 5, 5, 5, 5, 5,
+    ];
+    drawMoves.forEach((col) => {
+      drawState = gameReducer(drawState, { type: ACTION_TYPES.DROP_DISC, col });
+    });
+    expect(drawState.isDraw).toBe(true);
+    expect(drawState.scores.draws).toBe(1);
+    const undoneDraw = gameReducer(drawState, { type: ACTION_TYPES.UNDO_MOVE });
+    expect(undoneDraw.isDraw).toBe(false);
+    expect(undoneDraw.scores.draws).toBe(0);
+    expect(undoneDraw.history).toHaveLength(41);
+
+    // AI win -> undo removes both AI's winning move and human's preceding move
+    let aiWin = createInitialState({ gameMode: GAME_MODES.AI });
+    [0, 2, 1, 2, 4, 2, 5, 2].forEach((col) => {
+      aiWin = gameReducer(aiWin, { type: ACTION_TYPES.DROP_DISC, col });
+    });
+    expect(aiWin.winner).toBe(PLAYER_2);
+    expect(aiWin.scores[PLAYER_2]).toBe(1);
+    const undoneAiWin = gameReducer(aiWin, { type: ACTION_TYPES.UNDO_MOVE });
+    expect(undoneAiWin.winner).toBeNull();
+    expect(undoneAiWin.scores[PLAYER_2]).toBe(0);
+    expect(undoneAiWin.history).toHaveLength(6);
+    expect(undoneAiWin.currentPlayer).toBe(PLAYER_1);
+
+    // Human win in AI mode -> undo removes only human's winning move
+    let humanWin = createInitialState({ gameMode: GAME_MODES.AI });
+    [0, 0, 1, 1, 2, 2, 3].forEach((col) => {
+      humanWin = gameReducer(humanWin, { type: ACTION_TYPES.DROP_DISC, col });
+    });
+    expect(humanWin.winner).toBe(PLAYER_1);
+    expect(humanWin.scores[PLAYER_1]).toBe(1);
+    const undoneHumanWin = gameReducer(humanWin, {
+      type: ACTION_TYPES.UNDO_MOVE,
+    });
+    expect(undoneHumanWin.winner).toBeNull();
+    expect(undoneHumanWin.scores[PLAYER_1]).toBe(0);
+    expect(undoneHumanWin.history).toHaveLength(6);
+    expect(undoneHumanWin.currentPlayer).toBe(PLAYER_1);
   });
 });

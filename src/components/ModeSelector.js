@@ -5,15 +5,20 @@ import ActionButton from './ActionButton';
 const DIFFICULTY_LIST = Object.values(AI_DIFFICULTIES);
 
 /**
- * Mode switcher for 2-player vs single-player AI and AI difficulty levels.
+ * Mode switcher for 2-player vs single-player AI, difficulty levels, and mid-game switch confirmation.
  */
 export function ModeSelector({
   gameMode,
   aiDifficulty,
+  pendingGameMode = null,
   onModeChange,
+  onConfirmModeChange,
+  onCancelModeChange,
   onDifficultyChange,
 }) {
   const isAiMode = gameMode === GAME_MODES.AI;
+  const pendingLabel =
+    pendingGameMode === GAME_MODES.AI ? 'vs AI' : '2 Players';
 
   return (
     <section className="mode-selector" aria-label="Game mode and difficulty">
@@ -53,6 +58,36 @@ export function ModeSelector({
               {level.label}
             </ActionButton>
           ))}
+        </div>
+      )}
+
+      {pendingGameMode && (
+        <div
+          className="mode-confirm"
+          role="region"
+          aria-label="Confirm mode switch"
+          data-testid="mode-switch-confirm"
+        >
+          <span className="mode-confirm__text">
+            Switch to <strong>{pendingLabel}</strong>? The current round will
+            reset (saved scores are kept).
+          </span>
+          <div className="mode-confirm__actions">
+            <ActionButton
+              variant="secondary"
+              onClick={onCancelModeChange}
+              ariaLabel="Keep playing current round"
+            >
+              Keep Playing
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              onClick={onConfirmModeChange}
+              ariaLabel="Confirm switching game mode"
+            >
+              Switch Mode
+            </ActionButton>
+          </div>
         </div>
       )}
     </section>

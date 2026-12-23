@@ -69,8 +69,21 @@ export function checkWinner(board) {
       }
 
       for (const [dRow, dCol] of DIRECTIONS) {
+        const prevRow = row - dRow;
+        const prevCol = col - dCol;
+        if (
+          prevRow >= 0 &&
+          prevRow < ROWS &&
+          prevCol >= 0 &&
+          prevCol < COLS &&
+          board[prevRow][prevCol] === player
+        ) {
+          continue;
+        }
+
         const line = [[row, col]];
-        for (let step = 1; step < WIN_LENGTH; step += 1) {
+        let step = 1;
+        while (true) {
           const nextRow = row + dRow * step;
           const nextCol = col + dCol * step;
           if (
@@ -83,9 +96,10 @@ export function checkWinner(board) {
             break;
           }
           line.push([nextRow, nextCol]);
+          step += 1;
         }
 
-        if (line.length === WIN_LENGTH) {
+        if (line.length >= WIN_LENGTH) {
           return { winner: player, winningCells: line };
         }
       }
@@ -99,6 +113,16 @@ export function checkWinner(board) {
  * Clone board immutably with a disc placed at [row, col].
  */
 export function placeDisc(board, row, col, player) {
+  if (
+    !Number.isInteger(row) ||
+    !Number.isInteger(col) ||
+    row < 0 ||
+    row >= ROWS ||
+    col < 0 ||
+    col >= COLS
+  ) {
+    return board;
+  }
   return board.map((r, rIndex) =>
     rIndex === row
       ? r.map((cell, cIndex) => (cIndex === col ? player : cell))
