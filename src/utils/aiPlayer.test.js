@@ -6,7 +6,13 @@ import {
   getAvailableRow,
   placeDisc,
 } from './gameLogic';
-import { AI_DIFFICULTIES, chooseAiMove, getValidColumns } from './aiPlayer';
+import {
+  AI_DIFFICULTIES,
+  chooseAiMove,
+  evaluateBoard,
+  getValidColumns,
+  minimax,
+} from './aiPlayer';
 
 function buildBoardFromMoves(moves) {
   let board = createEmptyBoard();
@@ -157,5 +163,41 @@ describe('aiPlayer', () => {
       rng: () => calls[idx++],
     });
     expect(picked).toBe(validColumns[validColumns.length - 1]);
+  });
+
+  test('guards against prototype difficulty keys, rng=1, and negative minimax depth', () => {
+    const board = buildBoardFromMoves([[3, PLAYER_1]]);
+    const validColumns = getValidColumns(board);
+
+    // Prototype key falls back cleanly to medium preset instead of crashing
+    const fallbackCol = chooseAiMove(board, {
+      aiPlayer: PLAYER_2,
+      difficulty: 'toString',
+    });
+    expect(validColumns).toContain(fallbackCol);
+
+    // rng() returning 1.0 clamps safely to the last valid column
+    const calls = [0.0, 1.0];
+    let idx = 0;
+    const clampedCol = chooseAiMove(board, {
+      aiPlayer: PLAYER_2,
+      difficulty: 'easy',
+      rng: () => calls[idx++],
+    });
+    expect(clampedCol).toBe(validColumns[validColumns.length - 1]);
+
+    // Negative depth returns heuristic evaluation immediately
+    const negResult = minimax(
+      board,
+      -2,
+      -Infinity,
+      Infinity,
+      true,
+      PLAYER_2
+    );
+    expect(negResult).toEqual({
+      column: -1,
+      score: evaluateBoard(board, PLAYER_2),
+    });
   });
 });

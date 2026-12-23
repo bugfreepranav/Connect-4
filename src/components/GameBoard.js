@@ -39,6 +39,11 @@ export function GameBoard() {
       className="board-wrapper"
       aria-label="Connect Four board"
       onMouseLeave={() => setHoveredCol(null)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setHoveredCol(null);
+        }
+      }}
     >
       <ColumnIndicators
         board={board}

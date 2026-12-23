@@ -31,6 +31,8 @@ describe('gameLogic', () => {
     expect(getAvailableRow(board, 2)).toBe(-1);
     expect(getAvailableRow(board, -1)).toBe(-1);
     expect(getAvailableRow(board, 7)).toBe(-1);
+    expect(getAvailableRow(board, Number.NaN)).toBe(-1);
+    expect(getAvailableRow(board, 1.5)).toBe(-1);
   });
 
   test('checkWinner detects horizontal, vertical, and both diagonal wins', () => {

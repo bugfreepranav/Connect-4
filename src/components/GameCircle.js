@@ -36,7 +36,9 @@ export function GameCircle({
       onClick={() => onColumnSelect(col)}
       onMouseEnter={() => onColumnHover(col)}
       onFocus={() => onColumnHover(col)}
-      aria-label={`Row ${row + 1}, Column ${col + 1}: ${occupantLabel}`}
+      aria-label={`Row ${row + 1}, Column ${col + 1}: ${occupantLabel}${
+        isWinning ? ', winning disc' : ''
+      }`}
       data-testid={`cell-${row}-${col}`}
       data-player={value || 'empty'}
       data-winning={isWinning ? 'true' : 'false'}
