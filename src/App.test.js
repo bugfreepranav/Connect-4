@@ -6,12 +6,17 @@ import {
   createInitialState,
   gameReducer,
   loadScores,
+  loadScoresByMode,
 } from './context/GameContext';
+import { createAiWorker } from './utils/aiWorkerClient';
+import { GAME_MODES } from './utils/aiPlayer';
 import { COLS, PLAYER_1, PLAYER_2, ROWS } from './utils/gameLogic';
 
 describe('Connect Four App', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    createAiWorker.mockReset();
+    createAiWorker.mockReturnValue(null);
   });
   test('renders a 42-cell board and 7 column drop indicators', () => {
     render(<App />);
@@ -259,33 +264,77 @@ describe('Connect Four App', () => {
     expect(unchanged).toBe(initial);
   });
 
-  test('persists scores to localStorage and guards corrupted stored values', () => {
+  test('persists per-mode scores, preserves them across mode switches, migrates legacy data, and guards corruption', () => {
     const { unmount } = render(<App />);
 
-    // Quick P1 horizontal win along bottom row
+    // Quick P1 horizontal win in 2 Players mode
     [0, 0, 1, 1, 2, 2, 3].forEach((col) => {
       fireEvent.click(screen.getByTestId(`col-indicator-${col}`));
     });
     expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
     expect(JSON.parse(window.localStorage.getItem(SCORES_STORAGE_KEY))).toEqual({
-      [PLAYER_1]: 1,
-      [PLAYER_2]: 0,
-      draws: 0,
+      [GAME_MODES.PVP]: { [PLAYER_1]: 1, [PLAYER_2]: 0, draws: 0 },
+      [GAME_MODES.AI]: { [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 },
     });
 
-    // Remounting reads persisted score back
+    // Switching to vs AI shows AI mode scores without overwriting PvP scores
+    fireEvent.click(
+      screen.getByRole('button', { name: /play single-player mode against ai/i })
+    );
+    expect(screen.getByLabelText('Your score')).toHaveTextContent('0');
+    expect(JSON.parse(window.localStorage.getItem(SCORES_STORAGE_KEY))).toEqual({
+      [GAME_MODES.PVP]: { [PLAYER_1]: 1, [PLAYER_2]: 0, draws: 0 },
+      [GAME_MODES.AI]: { [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 },
+    });
+
+    // Switching back to 2 Players restores PvP score intact
+    fireEvent.click(
+      screen.getByRole('button', { name: /play two-player mode/i })
+    );
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
+
+    // Remounting reads persisted per-mode scores back
     unmount();
     render(<App />);
     expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('1');
 
-    // Reset clears persisted scores too
+    // Reset in AI mode clears only AI bucket without wiping PvP score
+    window.localStorage.setItem(
+      SCORES_STORAGE_KEY,
+      JSON.stringify({
+        [GAME_MODES.PVP]: { [PLAYER_1]: 1, [PLAYER_2]: 2, draws: 0 },
+        [GAME_MODES.AI]: { [PLAYER_1]: 3, [PLAYER_2]: 4, draws: 1 },
+      })
+    );
+    const resetAiState = gameReducer(
+      createInitialState({
+        gameMode: GAME_MODES.AI,
+        scoresByMode: loadScoresByMode(),
+      }),
+      { type: ACTION_TYPES.RESET_GAME }
+    );
+    expect(resetAiState.scoresByMode).toEqual({
+      [GAME_MODES.PVP]: { [PLAYER_1]: 1, [PLAYER_2]: 2, draws: 0 },
+      [GAME_MODES.AI]: { [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 },
+    });
+
+    // Reset button in 2 Players clears persisted PvP score
     fireEvent.click(
       screen.getByRole('button', { name: /reset all scores and board/i })
     );
     expect(JSON.parse(window.localStorage.getItem(SCORES_STORAGE_KEY))).toEqual({
-      [PLAYER_1]: 0,
-      [PLAYER_2]: 0,
-      draws: 0,
+      [GAME_MODES.PVP]: { [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 },
+      [GAME_MODES.AI]: { [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 },
+    });
+
+    // Legacy flat payload migrates into PvP bucket
+    window.localStorage.setItem(
+      SCORES_STORAGE_KEY,
+      JSON.stringify({ [PLAYER_1]: 2, [PLAYER_2]: 1, draws: 3 })
+    );
+    expect(loadScoresByMode()).toEqual({
+      [GAME_MODES.PVP]: { [PLAYER_1]: 2, [PLAYER_2]: 1, draws: 3 },
+      [GAME_MODES.AI]: { [PLAYER_1]: 0, [PLAYER_2]: 0, draws: 0 },
     });
 
     // Corrupted JSON, arrays, negative numbers, and non-integers fall back safely
@@ -417,6 +466,93 @@ describe('Connect Four App', () => {
         'aria-label',
         expect.stringContaining('AI (Yellow)')
       );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('uses Web Worker for Hard AI, ignores stale results, and falls back on worker error', () => {
+    jest.useFakeTimers();
+    const workers = [];
+    createAiWorker.mockImplementation(() => {
+      const worker = {
+        onmessage: null,
+        onerror: null,
+        postMessage: jest.fn(),
+        terminate: jest.fn(),
+      };
+      workers.push(worker);
+      return worker;
+    });
+
+    try {
+      render(<App />);
+      fireEvent.click(
+        screen.getByRole('button', { name: /play single-player mode against ai/i })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /set ai difficulty to hard/i })
+      );
+
+      // Move 1: worker responds with matching requestId -> commits column 2
+      fireEvent.click(screen.getByTestId('col-indicator-3'));
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(workers).toHaveLength(1);
+      const firstRequest = workers[0].postMessage.mock.calls[0][0];
+      expect(firstRequest.difficulty).toBe('hard');
+
+      // Mismatched requestId is ignored
+      act(() => {
+        workers[0].onmessage({
+          data: { requestId: firstRequest.requestId + 99, column: 0 },
+        });
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('1');
+
+      act(() => {
+        workers[0].onmessage({
+          data: { requestId: firstRequest.requestId, column: 2 },
+        });
+      });
+      expect(screen.getByTestId('cell-5-2')).toHaveAttribute('data-player', '2');
+      expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+
+      // Move 2: switch back to 2 Players while worker is running -> terminates and ignores late reply
+      fireEvent.click(screen.getByTestId('col-indicator-3'));
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(workers).toHaveLength(2);
+      const secondRequest = workers[1].postMessage.mock.calls[0][0];
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /play two-player mode/i })
+      );
+      expect(workers[1].terminate).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        workers[1].onmessage({
+          data: { requestId: secondRequest.requestId, column: 1 },
+        });
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('0');
+
+      // Move 3: worker error triggers synchronous fallback cleanly
+      fireEvent.click(
+        screen.getByRole('button', { name: /play single-player mode against ai/i })
+      );
+      fireEvent.click(screen.getByTestId('col-indicator-3'));
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(workers).toHaveLength(3);
+      act(() => {
+        workers[2].onerror(new Error('worker failed'));
+      });
+      expect(workers[2].terminate).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('2');
     } finally {
       jest.useRealTimers();
     }

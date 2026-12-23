@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useEffect, useReducer } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+} from 'react';
 import {
   PLAYER_1,
   PLAYER_2,
@@ -14,6 +20,7 @@ import {
   GAME_MODES,
   chooseAiMove,
 } from '../utils/aiPlayer';
+import { createAiWorker } from '../utils/aiWorkerClient';
 
 export const ACTION_TYPES = {
   DROP_DISC: 'DROP_DISC',
@@ -35,47 +42,95 @@ function createEmptyScores() {
   };
 }
 
+function createEmptyScoresByMode() {
+  return {
+    [GAME_MODES.PVP]: createEmptyScores(),
+    [GAME_MODES.AI]: createEmptyScores(),
+  };
+}
+
 function isNonNegativeInt(value) {
   return Number.isInteger(value) && value >= 0;
 }
 
-export function loadScores() {
+function sanitizeScoreBucket(bucket) {
+  if (!bucket || typeof bucket !== 'object' || Array.isArray(bucket)) {
+    return createEmptyScores();
+  }
+  return {
+    [PLAYER_1]: isNonNegativeInt(bucket[PLAYER_1]) ? bucket[PLAYER_1] : 0,
+    [PLAYER_2]: isNonNegativeInt(bucket[PLAYER_2]) ? bucket[PLAYER_2] : 0,
+    draws: isNonNegativeInt(bucket.draws) ? bucket.draws : 0,
+  };
+}
+
+export function loadScoresByMode() {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
-      return createEmptyScores();
+      return createEmptyScoresByMode();
     }
     const raw = window.localStorage.getItem(SCORES_STORAGE_KEY);
     if (!raw) {
-      return createEmptyScores();
+      return createEmptyScoresByMode();
     }
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return createEmptyScores();
+      return createEmptyScoresByMode();
     }
+    const hasPerModeShape =
+      Object.prototype.hasOwnProperty.call(parsed, GAME_MODES.PVP) ||
+      Object.prototype.hasOwnProperty.call(parsed, GAME_MODES.AI);
+    if (hasPerModeShape) {
+      return {
+        [GAME_MODES.PVP]: sanitizeScoreBucket(parsed[GAME_MODES.PVP]),
+        [GAME_MODES.AI]: sanitizeScoreBucket(parsed[GAME_MODES.AI]),
+      };
+    }
+    // Migrate legacy flat { 1, 2, draws } payload into PvP scores.
     return {
-      [PLAYER_1]: isNonNegativeInt(parsed[PLAYER_1]) ? parsed[PLAYER_1] : 0,
-      [PLAYER_2]: isNonNegativeInt(parsed[PLAYER_2]) ? parsed[PLAYER_2] : 0,
-      draws: isNonNegativeInt(parsed.draws) ? parsed.draws : 0,
+      [GAME_MODES.PVP]: sanitizeScoreBucket(parsed),
+      [GAME_MODES.AI]: createEmptyScores(),
     };
   } catch {
-    return createEmptyScores();
+    return createEmptyScoresByMode();
   }
 }
 
-export function saveScores(scores) {
+export function loadScores(mode = GAME_MODES.PVP) {
+  const byMode = loadScoresByMode();
+  return byMode[mode === GAME_MODES.AI ? GAME_MODES.AI : GAME_MODES.PVP];
+}
+
+export function saveScores(scoresByMode) {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
       return;
     }
-    window.localStorage.setItem(SCORES_STORAGE_KEY, JSON.stringify(scores));
+    window.localStorage.setItem(
+      SCORES_STORAGE_KEY,
+      JSON.stringify(scoresByMode)
+    );
   } catch {
     // Ignore storage quota or disabled-storage errors.
   }
 }
 
-export function createInitialState(
-  overrides = {}
-) {
+export function createInitialState(overrides = {}) {
+  const gameMode = overrides.gameMode || GAME_MODES.PVP;
+  const scoresByMode = overrides.scoresByMode
+    ? {
+        [GAME_MODES.PVP]: sanitizeScoreBucket(
+          overrides.scoresByMode[GAME_MODES.PVP]
+        ),
+        [GAME_MODES.AI]: sanitizeScoreBucket(
+          overrides.scoresByMode[GAME_MODES.AI]
+        ),
+      }
+    : createEmptyScoresByMode();
+  if (overrides.scores) {
+    scoresByMode[gameMode] = sanitizeScoreBucket(overrides.scores);
+  }
+
   return {
     board: createEmptyBoard(),
     currentPlayer: PLAYER_1,
@@ -84,8 +139,9 @@ export function createInitialState(
     winningCells: [],
     isDraw: false,
     history: [],
-    scores: overrides.scores || createEmptyScores(),
-    gameMode: overrides.gameMode || GAME_MODES.PVP,
+    scoresByMode,
+    scores: scoresByMode[gameMode],
+    gameMode,
     aiDifficulty: overrides.aiDifficulty || 'medium',
     aiPlayer: AI_PLAYER,
   };
@@ -134,29 +190,39 @@ export function gameReducer(state, action) {
       const winResult = checkWinner(nextBoard);
 
       if (winResult) {
+        const nextModeScores = {
+          ...state.scores,
+          [winResult.winner]: state.scores[winResult.winner] + 1,
+        };
         return {
           ...state,
           board: nextBoard,
           history: nextHistory,
           winner: winResult.winner,
           winningCells: winResult.winningCells,
-          scores: {
-            ...state.scores,
-            [winResult.winner]: state.scores[winResult.winner] + 1,
+          scoresByMode: {
+            ...state.scoresByMode,
+            [state.gameMode]: nextModeScores,
           },
+          scores: nextModeScores,
         };
       }
 
       if (isBoardFull(nextBoard)) {
+        const nextModeScores = {
+          ...state.scores,
+          draws: state.scores.draws + 1,
+        };
         return {
           ...state,
           board: nextBoard,
           history: nextHistory,
           isDraw: true,
-          scores: {
-            ...state.scores,
-            draws: state.scores.draws + 1,
+          scoresByMode: {
+            ...state.scoresByMode,
+            [state.gameMode]: nextModeScores,
           },
+          scores: nextModeScores,
         };
       }
 
@@ -227,11 +293,17 @@ export function gameReducer(state, action) {
       };
     }
 
-    case ACTION_TYPES.RESET_GAME:
+    case ACTION_TYPES.RESET_GAME: {
+      const nextScoresByMode = {
+        ...state.scoresByMode,
+        [state.gameMode]: createEmptyScores(),
+      };
       return createInitialState({
         gameMode: state.gameMode,
         aiDifficulty: state.aiDifficulty,
+        scoresByMode: nextScoresByMode,
       });
+    }
 
     case ACTION_TYPES.SET_GAME_MODE: {
       const nextMode =
@@ -242,6 +314,7 @@ export function gameReducer(state, action) {
       return createInitialState({
         gameMode: nextMode,
         aiDifficulty: state.aiDifficulty,
+        scoresByMode: state.scoresByMode,
       });
     }
 
@@ -270,34 +343,99 @@ const GameContext = createContext(null);
 
 export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, () =>
-    createInitialState({ scores: loadScores() })
+    createInitialState({ scoresByMode: loadScoresByMode() })
   );
 
   useEffect(() => {
-    saveScores(state.scores);
-  }, [state.scores]);
+    saveScores(state.scoresByMode);
+  }, [state.scoresByMode]);
 
   const isAiMode = state.gameMode === GAME_MODES.AI;
   const isRoundOver = state.winner !== null || state.isDraw;
   const isAiTurn =
     isAiMode && !isRoundOver && state.currentPlayer === state.aiPlayer;
+  const aiRequestIdRef = useRef(0);
 
   useEffect(() => {
     if (!isAiTurn) {
       return undefined;
     }
 
-    const timerId = setTimeout(() => {
+    aiRequestIdRef.current += 1;
+    const requestId = aiRequestIdRef.current;
+    let cancelled = false;
+    let worker = null;
+
+    const cleanupWorker = () => {
+      if (worker) {
+        worker.terminate();
+        worker = null;
+      }
+    };
+
+    const commitMove = (col) => {
+      if (
+        cancelled ||
+        requestId !== aiRequestIdRef.current ||
+        !Number.isInteger(col) ||
+        col === -1
+      ) {
+        return;
+      }
+      dispatch({ type: ACTION_TYPES.DROP_DISC, col });
+    };
+
+    const runFallback = () => {
       const col = chooseAiMove(state.board, {
         aiPlayer: state.aiPlayer,
         difficulty: state.aiDifficulty,
       });
-      if (col !== -1) {
-        dispatch({ type: ACTION_TYPES.DROP_DISC, col });
+      commitMove(col);
+    };
+
+    const timerId = setTimeout(() => {
+      if (cancelled || requestId !== aiRequestIdRef.current) {
+        return;
       }
+
+      if (state.aiDifficulty === 'hard') {
+        worker = createAiWorker();
+        if (worker) {
+          worker.onmessage = (event) => {
+            const { requestId: replyId, column } = event.data || {};
+            if (replyId !== requestId) {
+              return;
+            }
+            cleanupWorker();
+            commitMove(column);
+          };
+          worker.onerror = () => {
+            cleanupWorker();
+            runFallback();
+          };
+          try {
+            worker.postMessage({
+              requestId,
+              board: state.board,
+              aiPlayer: state.aiPlayer,
+              difficulty: state.aiDifficulty,
+            });
+            return;
+          } catch {
+            cleanupWorker();
+          }
+        }
+      }
+
+      runFallback();
     }, AI_MOVE_DELAY_MS);
 
-    return () => clearTimeout(timerId);
+    return () => {
+      cancelled = true;
+      aiRequestIdRef.current += 1;
+      clearTimeout(timerId);
+      cleanupWorker();
+    };
   }, [isAiTurn, state.board, state.aiPlayer, state.aiDifficulty]);
 
   const dropDisc = (col) => {
