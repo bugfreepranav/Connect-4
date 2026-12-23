@@ -28,6 +28,9 @@ export const ACTION_TYPES = {
   NEW_ROUND: 'NEW_ROUND',
   RESET_GAME: 'RESET_GAME',
   SET_GAME_MODE: 'SET_GAME_MODE',
+  REQUEST_GAME_MODE: 'REQUEST_GAME_MODE',
+  CONFIRM_GAME_MODE: 'CONFIRM_GAME_MODE',
+  CANCEL_GAME_MODE: 'CANCEL_GAME_MODE',
   SET_AI_DIFFICULTY: 'SET_AI_DIFFICULTY',
 };
 
@@ -142,23 +145,23 @@ export function createInitialState(overrides = {}) {
     scoresByMode,
     scores: scoresByMode[gameMode],
     gameMode,
+    pendingGameMode: null,
     aiDifficulty: overrides.aiDifficulty || 'medium',
     aiPlayer: AI_PLAYER,
   };
 }
 
 export function canUndoState(state) {
-  if (state.history.length === 0 || state.winner !== null || state.isDraw) {
+  if (state.history.length === 0) {
     return false;
   }
   if (state.gameMode === GAME_MODES.AI) {
-    if (state.currentPlayer === state.aiPlayer) {
+    const isRoundOver = state.winner !== null || state.isDraw;
+    if (!isRoundOver && state.currentPlayer === state.aiPlayer) {
       return false;
     }
-    if (
-      state.history.length === 1 &&
-      state.history[0].player === state.aiPlayer
-    ) {
+    const lastMove = state.history[state.history.length - 1];
+    if (lastMove.player === state.aiPlayer && state.history.length < 2) {
       return false;
     }
   }
@@ -168,7 +171,7 @@ export function canUndoState(state) {
 export function gameReducer(state, action) {
   switch (action.type) {
     case ACTION_TYPES.DROP_DISC: {
-      if (state.winner !== null || state.isDraw) {
+      if (state.winner !== null || state.isDraw || state.pendingGameMode) {
         return state;
       }
 
@@ -240,6 +243,26 @@ export function gameReducer(state, action) {
         return state;
       }
 
+      let nextModeScores = state.scores;
+      if (state.winner !== null) {
+        nextModeScores = {
+          ...state.scores,
+          [state.winner]: Math.max(0, state.scores[state.winner] - 1),
+        };
+      } else if (state.isDraw) {
+        nextModeScores = {
+          ...state.scores,
+          draws: Math.max(0, state.scores.draws - 1),
+        };
+      }
+      const nextScoresByMode =
+        nextModeScores === state.scores
+          ? state.scoresByMode
+          : {
+              ...state.scoresByMode,
+              [state.gameMode]: nextModeScores,
+            };
+
       const lastMove = state.history[state.history.length - 1];
       if (
         state.gameMode === GAME_MODES.AI &&
@@ -265,6 +288,12 @@ export function gameReducer(state, action) {
           board: nextBoard,
           history: state.history.slice(0, -2),
           currentPlayer: previousMove.player,
+          winner: null,
+          winningCells: [],
+          isDraw: false,
+          pendingGameMode: null,
+          scoresByMode: nextScoresByMode,
+          scores: nextModeScores,
         };
       }
 
@@ -275,6 +304,12 @@ export function gameReducer(state, action) {
         board: nextBoard,
         history: state.history.slice(0, -1),
         currentPlayer: lastMove.player,
+        winner: null,
+        winningCells: [],
+        isDraw: false,
+        pendingGameMode: null,
+        scoresByMode: nextScoresByMode,
+        scores: nextModeScores,
       };
     }
 
@@ -290,6 +325,7 @@ export function gameReducer(state, action) {
         winningCells: [],
         isDraw: false,
         history: [],
+        pendingGameMode: null,
       };
     }
 
@@ -309,13 +345,59 @@ export function gameReducer(state, action) {
       const nextMode =
         action.mode === GAME_MODES.AI ? GAME_MODES.AI : GAME_MODES.PVP;
       if (nextMode === state.gameMode) {
-        return state;
+        return state.pendingGameMode
+          ? { ...state, pendingGameMode: null }
+          : state;
       }
       return createInitialState({
         gameMode: nextMode,
         aiDifficulty: state.aiDifficulty,
         scoresByMode: state.scoresByMode,
       });
+    }
+
+    case ACTION_TYPES.REQUEST_GAME_MODE: {
+      const nextMode =
+        action.mode === GAME_MODES.AI ? GAME_MODES.AI : GAME_MODES.PVP;
+      if (nextMode === state.gameMode) {
+        return state.pendingGameMode
+          ? { ...state, pendingGameMode: null }
+          : state;
+      }
+      const isRoundInProgress =
+        state.history.length > 0 && state.winner === null && !state.isDraw;
+      if (!isRoundInProgress) {
+        return createInitialState({
+          gameMode: nextMode,
+          aiDifficulty: state.aiDifficulty,
+          scoresByMode: state.scoresByMode,
+        });
+      }
+      return {
+        ...state,
+        pendingGameMode: nextMode,
+      };
+    }
+
+    case ACTION_TYPES.CONFIRM_GAME_MODE: {
+      if (!state.pendingGameMode) {
+        return state;
+      }
+      return createInitialState({
+        gameMode: state.pendingGameMode,
+        aiDifficulty: state.aiDifficulty,
+        scoresByMode: state.scoresByMode,
+      });
+    }
+
+    case ACTION_TYPES.CANCEL_GAME_MODE: {
+      if (!state.pendingGameMode) {
+        return state;
+      }
+      return {
+        ...state,
+        pendingGameMode: null,
+      };
     }
 
     case ACTION_TYPES.SET_AI_DIFFICULTY: {
@@ -352,8 +434,12 @@ export function GameProvider({ children }) {
 
   const isAiMode = state.gameMode === GAME_MODES.AI;
   const isRoundOver = state.winner !== null || state.isDraw;
+  const isModeSwitchPending = Boolean(state.pendingGameMode);
   const isAiTurn =
-    isAiMode && !isRoundOver && state.currentPlayer === state.aiPlayer;
+    isAiMode &&
+    !isRoundOver &&
+    !isModeSwitchPending &&
+    state.currentPlayer === state.aiPlayer;
   const aiRequestIdRef = useRef(0);
 
   useEffect(() => {
@@ -439,7 +525,7 @@ export function GameProvider({ children }) {
   }, [isAiTurn, state.board, state.aiPlayer, state.aiDifficulty]);
 
   const dropDisc = (col) => {
-    if (isAiTurn) {
+    if (isAiTurn || isModeSwitchPending) {
       return;
     }
     dispatch({ type: ACTION_TYPES.DROP_DISC, col });
@@ -448,7 +534,11 @@ export function GameProvider({ children }) {
   const startNewRound = () => dispatch({ type: ACTION_TYPES.NEW_ROUND });
   const resetGame = () => dispatch({ type: ACTION_TYPES.RESET_GAME });
   const setGameMode = (mode) =>
-    dispatch({ type: ACTION_TYPES.SET_GAME_MODE, mode });
+    dispatch({ type: ACTION_TYPES.REQUEST_GAME_MODE, mode });
+  const confirmGameMode = () =>
+    dispatch({ type: ACTION_TYPES.CONFIRM_GAME_MODE });
+  const cancelGameMode = () =>
+    dispatch({ type: ACTION_TYPES.CANCEL_GAME_MODE });
   const setAiDifficulty = (difficulty) =>
     dispatch({ type: ACTION_TYPES.SET_AI_DIFFICULTY, difficulty });
 
@@ -457,6 +547,7 @@ export function GameProvider({ children }) {
     isAiMode,
     isAiTurn,
     isAiThinking: isAiTurn,
+    isModeSwitchPending,
     lastMove: state.history[state.history.length - 1] || null,
     canUndo: canUndoState(state),
     dropDisc,
@@ -464,6 +555,8 @@ export function GameProvider({ children }) {
     startNewRound,
     resetGame,
     setGameMode,
+    confirmGameMode,
+    cancelGameMode,
     setAiDifficulty,
   };
 

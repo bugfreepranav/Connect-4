@@ -108,4 +108,49 @@ describe('gameLogic', () => {
     }
     expect(isBoardFull(board)).toBe(true);
   });
+
+  test('checkWinner returns full 5- and 6-cell contiguous lines', () => {
+    // Bridge a 5-cell horizontal line at row 5, cols 1..5
+    let board5 = createEmptyBoard();
+    [1, 2, 4, 5, 3].forEach((c) => {
+      board5 = placeDisc(board5, 5, c, PLAYER_1);
+    });
+    expect(checkWinner(board5)).toEqual({
+      winner: PLAYER_1,
+      winningCells: [
+        [5, 1],
+        [5, 2],
+        [5, 3],
+        [5, 4],
+        [5, 5],
+      ],
+    });
+
+    // Bridge a 6-cell vertical line in col 0, rows 0..5
+    let board6 = createEmptyBoard();
+    for (let r = 0; r < ROWS; r += 1) {
+      board6 = placeDisc(board6, r, 0, PLAYER_2);
+    }
+    expect(checkWinner(board6)).toEqual({
+      winner: PLAYER_2,
+      winningCells: [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+        [4, 0],
+        [5, 0],
+      ],
+    });
+  });
+
+  test('placeDisc returns original board unchanged when indices are out of bounds', () => {
+    const board = createEmptyBoard();
+    expect(placeDisc(board, -1, 0, PLAYER_1)).toBe(board);
+    expect(placeDisc(board, ROWS, 0, PLAYER_1)).toBe(board);
+    expect(placeDisc(board, 0, -1, PLAYER_1)).toBe(board);
+    expect(placeDisc(board, 0, COLS, PLAYER_1)).toBe(board);
+    expect(placeDisc(board, Number.NaN, 0, PLAYER_1)).toBe(board);
+    expect(placeDisc(board, 1.5, 2, PLAYER_1)).toBe(board);
+  });
 });

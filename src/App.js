@@ -17,14 +17,18 @@ function ConnectFourShell() {
     history,
     canUndo,
     gameMode,
+    pendingGameMode,
     aiDifficulty,
     aiPlayer,
     isAiMode,
     isAiThinking,
+    isModeSwitchPending,
     undoMove,
     startNewRound,
     resetGame,
     setGameMode,
+    confirmGameMode,
+    cancelGameMode,
     setAiDifficulty,
   } = useGame();
 
@@ -46,7 +50,10 @@ function ConnectFourShell() {
         <ModeSelector
           gameMode={gameMode}
           aiDifficulty={aiDifficulty}
+          pendingGameMode={pendingGameMode}
           onModeChange={setGameMode}
+          onConfirmModeChange={confirmGameMode}
+          onCancelModeChange={cancelGameMode}
           onDifficultyChange={setAiDifficulty}
         />
 
@@ -60,7 +67,7 @@ function ConnectFourShell() {
           aiDifficulty={aiDifficulty}
         />
 
-        <GameBoard isModalOpen={isRulesOpen} />
+        <GameBoard isModalOpen={isRulesOpen || isModeSwitchPending} />
 
         <GameControls
           canUndo={canUndo}
