@@ -102,6 +102,22 @@ body {
   border-color: rgba(148, 163, 184, 0.55);
 }
 
+/* Mode & AI Difficulty Selector */
+.mode-selector {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.mode-selector__group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Scoreboard */
 .scoreboard {
   width: 100%;
@@ -514,6 +530,10 @@ body {
 
 /* Mobile breakpoint */
 @media (max-width: 540px) {
+  .mode-selector {
+    justify-content: center;
+  }
+
   .app-shell {
     padding: 14px 10px;
     align-items: flex-start;

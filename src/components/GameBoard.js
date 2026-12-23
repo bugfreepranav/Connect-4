@@ -15,11 +15,13 @@ export function GameBoard() {
     winningCells,
     isDraw,
     lastMove,
+    isAiTurn,
     dropDisc,
   } = useGame();
 
   const [hoveredCol, setHoveredCol] = useState(null);
   const isRoundOver = winner !== null || isDraw;
+  const isBoardLocked = isRoundOver || isAiTurn;
 
   const winningKeySet = useMemo(
     () => new Set(winningCells.map(([r, c]) => `${r}-${c}`)),
@@ -27,7 +29,7 @@ export function GameBoard() {
   );
 
   const handleSelectCol = (col) => {
-    if (!isRoundOver) {
+    if (!isBoardLocked) {
       dropDisc(col);
     }
   };
@@ -42,7 +44,7 @@ export function GameBoard() {
         board={board}
         currentPlayer={currentPlayer}
         hoveredCol={hoveredCol}
-        isRoundOver={isRoundOver}
+        isRoundOver={isBoardLocked}
         onSelectCol={handleSelectCol}
         onHoverCol={setHoveredCol}
       />
@@ -57,7 +59,7 @@ export function GameBoard() {
               lastMove.row === rowIndex &&
               lastMove.col === colIndex;
             const isColPlayable =
-              !isRoundOver && getAvailableRow(board, colIndex) !== -1;
+              !isBoardLocked && getAvailableRow(board, colIndex) !== -1;
 
             return (
               <GameCircle

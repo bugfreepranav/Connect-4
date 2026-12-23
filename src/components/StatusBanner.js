@@ -5,14 +5,31 @@ import DiscToken from './DiscToken';
 /**
  * Accessible live status banner showing turn state, winner, or draw result.
  */
-export function StatusBanner({ currentPlayer, winner, isDraw }) {
+export function StatusBanner({
+  currentPlayer,
+  winner,
+  isDraw,
+  isAiMode = false,
+  aiPlayer = null,
+  isAiThinking = false,
+}) {
   const activePlayer = winner ? PLAYERS[winner] : PLAYERS[currentPlayer];
+  const isAiWinner = isAiMode && winner === aiPlayer;
+  const isAiCurrent = isAiMode && currentPlayer === aiPlayer;
 
-  let message = `${activePlayer.name}'s Turn (${activePlayer.colorLabel})`;
+  let message = isAiMode
+    ? isAiThinking || isAiCurrent
+      ? 'AI is thinking...'
+      : `Your Turn (${activePlayer.colorLabel})`
+    : `${activePlayer.name}'s Turn (${activePlayer.colorLabel})`;
   let stateClass = `status-banner--${activePlayer.tokenClass}`;
 
   if (winner) {
-    message = `${activePlayer.name} Wins!`;
+    message = isAiMode
+      ? isAiWinner
+        ? 'AI Wins!'
+        : 'You Win!'
+      : `${activePlayer.name} Wins!`;
     stateClass = `status-banner--winner ${stateClass}`;
   } else if (isDraw) {
     message = "It's a Draw! Board Full";

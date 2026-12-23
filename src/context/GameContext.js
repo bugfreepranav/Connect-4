@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useReducer } from 'react';
+import React, { createContext, useContext, useEffect, useReducer } from 'react';
 import {
   PLAYER_1,
   PLAYER_2,
@@ -8,15 +8,27 @@ import {
   isBoardFull,
   placeDisc,
 } from '../utils/gameLogic';
+import {
+  AI_DIFFICULTIES,
+  AI_PLAYER,
+  GAME_MODES,
+  chooseAiMove,
+} from '../utils/aiPlayer';
 
 export const ACTION_TYPES = {
   DROP_DISC: 'DROP_DISC',
   UNDO_MOVE: 'UNDO_MOVE',
   NEW_ROUND: 'NEW_ROUND',
   RESET_GAME: 'RESET_GAME',
+  SET_GAME_MODE: 'SET_GAME_MODE',
+  SET_AI_DIFFICULTY: 'SET_AI_DIFFICULTY',
 };
 
-export function createInitialState() {
+const AI_MOVE_DELAY_MS = 250;
+
+export function createInitialState(
+  overrides = {}
+) {
   return {
     board: createEmptyBoard(),
     currentPlayer: PLAYER_1,
@@ -30,7 +42,28 @@ export function createInitialState() {
       [PLAYER_2]: 0,
       draws: 0,
     },
+    gameMode: overrides.gameMode || GAME_MODES.PVP,
+    aiDifficulty: overrides.aiDifficulty || 'medium',
+    aiPlayer: AI_PLAYER,
   };
+}
+
+export function canUndoState(state) {
+  if (state.history.length === 0 || state.winner !== null || state.isDraw) {
+    return false;
+  }
+  if (state.gameMode === GAME_MODES.AI) {
+    if (state.currentPlayer === state.aiPlayer) {
+      return false;
+    }
+    if (
+      state.history.length === 1 &&
+      state.history[0].player === state.aiPlayer
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function gameReducer(state, action) {
@@ -94,11 +127,38 @@ export function gameReducer(state, action) {
     }
 
     case ACTION_TYPES.UNDO_MOVE: {
-      if (state.history.length === 0 || state.winner !== null || state.isDraw) {
+      if (!canUndoState(state)) {
         return state;
       }
 
       const lastMove = state.history[state.history.length - 1];
+      if (
+        state.gameMode === GAME_MODES.AI &&
+        lastMove.player === state.aiPlayer &&
+        state.history.length >= 2
+      ) {
+        const previousMove = state.history[state.history.length - 2];
+        const boardWithoutAi = placeDisc(
+          state.board,
+          lastMove.row,
+          lastMove.col,
+          null
+        );
+        const nextBoard = placeDisc(
+          boardWithoutAi,
+          previousMove.row,
+          previousMove.col,
+          null
+        );
+
+        return {
+          ...state,
+          board: nextBoard,
+          history: state.history.slice(0, -2),
+          currentPlayer: previousMove.player,
+        };
+      }
+
       const nextBoard = placeDisc(state.board, lastMove.row, lastMove.col, null);
 
       return {
@@ -125,7 +185,35 @@ export function gameReducer(state, action) {
     }
 
     case ACTION_TYPES.RESET_GAME:
-      return createInitialState();
+      return createInitialState({
+        gameMode: state.gameMode,
+        aiDifficulty: state.aiDifficulty,
+      });
+
+    case ACTION_TYPES.SET_GAME_MODE: {
+      const nextMode =
+        action.mode === GAME_MODES.AI ? GAME_MODES.AI : GAME_MODES.PVP;
+      if (nextMode === state.gameMode) {
+        return state;
+      }
+      return createInitialState({
+        gameMode: nextMode,
+        aiDifficulty: state.aiDifficulty,
+      });
+    }
+
+    case ACTION_TYPES.SET_AI_DIFFICULTY: {
+      if (
+        !AI_DIFFICULTIES[action.difficulty] ||
+        action.difficulty === state.aiDifficulty
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        aiDifficulty: action.difficulty,
+      };
+    }
 
     default:
       return state;
@@ -137,21 +225,56 @@ const GameContext = createContext(null);
 export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, createInitialState);
 
-  const dropDisc = (col) =>
+  const isAiMode = state.gameMode === GAME_MODES.AI;
+  const isRoundOver = state.winner !== null || state.isDraw;
+  const isAiTurn =
+    isAiMode && !isRoundOver && state.currentPlayer === state.aiPlayer;
+
+  useEffect(() => {
+    if (!isAiTurn) {
+      return undefined;
+    }
+
+    const timerId = setTimeout(() => {
+      const col = chooseAiMove(state.board, {
+        aiPlayer: state.aiPlayer,
+        difficulty: state.aiDifficulty,
+      });
+      if (col !== -1) {
+        dispatch({ type: ACTION_TYPES.DROP_DISC, col });
+      }
+    }, AI_MOVE_DELAY_MS);
+
+    return () => clearTimeout(timerId);
+  }, [isAiTurn, state.board, state.aiPlayer, state.aiDifficulty]);
+
+  const dropDisc = (col) => {
+    if (isAiTurn) {
+      return;
+    }
     dispatch({ type: ACTION_TYPES.DROP_DISC, col });
+  };
   const undoMove = () => dispatch({ type: ACTION_TYPES.UNDO_MOVE });
   const startNewRound = () => dispatch({ type: ACTION_TYPES.NEW_ROUND });
   const resetGame = () => dispatch({ type: ACTION_TYPES.RESET_GAME });
+  const setGameMode = (mode) =>
+    dispatch({ type: ACTION_TYPES.SET_GAME_MODE, mode });
+  const setAiDifficulty = (difficulty) =>
+    dispatch({ type: ACTION_TYPES.SET_AI_DIFFICULTY, difficulty });
 
   const value = {
     ...state,
+    isAiMode,
+    isAiTurn,
+    isAiThinking: isAiTurn,
     lastMove: state.history[state.history.length - 1] || null,
-    canUndo:
-      state.history.length > 0 && state.winner === null && !state.isDraw,
+    canUndo: canUndoState(state),
     dropDisc,
     undoMove,
     startNewRound,
     resetGame,
+    setGameMode,
+    setAiDifficulty,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

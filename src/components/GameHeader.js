@@ -4,7 +4,14 @@ import StatusBanner from './StatusBanner';
 /**
  * Top game header with title, board specification, and live round status.
  */
-export function GameHeader({ currentPlayer, winner, isDraw }) {
+export function GameHeader({
+  currentPlayer,
+  winner,
+  isDraw,
+  isAiMode = false,
+  aiPlayer,
+  isAiThinking = false,
+}) {
   return (
     <header className="game-header">
       <div className="game-header__titles">
@@ -17,6 +24,9 @@ export function GameHeader({ currentPlayer, winner, isDraw }) {
         currentPlayer={currentPlayer}
         winner={winner}
         isDraw={isDraw}
+        isAiMode={isAiMode}
+        aiPlayer={aiPlayer}
+        isAiThinking={isAiThinking}
       />
     </header>
   );

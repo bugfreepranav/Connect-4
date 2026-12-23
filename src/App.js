@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
 import GameHeader from './components/GameHeader';
+import ModeSelector from './components/ModeSelector';
 import ScoreBoard from './components/ScoreBoard';
 import GameBoard from './components/GameBoard';
 import GameControls from './components/GameControls';
@@ -15,9 +16,16 @@ function ConnectFourShell() {
     scores,
     history,
     canUndo,
+    gameMode,
+    aiDifficulty,
+    aiPlayer,
+    isAiMode,
+    isAiThinking,
     undoMove,
     startNewRound,
     resetGame,
+    setGameMode,
+    setAiDifficulty,
   } = useGame();
 
   const [isRulesOpen, setIsRulesOpen] = useState(false);
@@ -30,6 +38,16 @@ function ConnectFourShell() {
           currentPlayer={currentPlayer}
           winner={winner}
           isDraw={isDraw}
+          isAiMode={isAiMode}
+          aiPlayer={aiPlayer}
+          isAiThinking={isAiThinking}
+        />
+
+        <ModeSelector
+          gameMode={gameMode}
+          aiDifficulty={aiDifficulty}
+          onModeChange={setGameMode}
+          onDifficultyChange={setAiDifficulty}
         />
 
         <ScoreBoard
@@ -38,6 +56,8 @@ function ConnectFourShell() {
           winner={winner}
           isDraw={isDraw}
           moveCount={history.length}
+          isAiMode={isAiMode}
+          aiDifficulty={aiDifficulty}
         />
 
         <GameBoard />
