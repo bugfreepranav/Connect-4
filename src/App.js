@@ -5,6 +5,7 @@ import ModeSelector from './components/ModeSelector';
 import ScoreBoard from './components/ScoreBoard';
 import GameBoard from './components/GameBoard';
 import GameControls from './components/GameControls';
+import ReplayControls from './components/ReplayControls';
 import RulesModal from './components/RulesModal';
 import './App.css';
 
@@ -23,6 +24,9 @@ function ConnectFourShell() {
     isAiMode,
     isAiThinking,
     isModeSwitchPending,
+    replayStep,
+    isReplaying,
+    isAutoPlaying,
     undoMove,
     startNewRound,
     resetGame,
@@ -30,6 +34,11 @@ function ConnectFourShell() {
     confirmGameMode,
     cancelGameMode,
     setAiDifficulty,
+    enterReplay,
+    stepReplayBack,
+    stepReplayForward,
+    exitReplay,
+    toggleAutoReplay,
   } = useGame();
 
   const [isRulesOpen, setIsRulesOpen] = useState(false);
@@ -45,6 +54,9 @@ function ConnectFourShell() {
           isAiMode={isAiMode}
           aiPlayer={aiPlayer}
           isAiThinking={isAiThinking}
+          isReplaying={isReplaying}
+          replayStep={replayStep || 0}
+          totalMoves={history.length}
         />
 
         <ModeSelector
@@ -68,6 +80,19 @@ function ConnectFourShell() {
         />
 
         <GameBoard isModalOpen={isRulesOpen || isModeSwitchPending} />
+
+        <ReplayControls
+          totalMoves={history.length}
+          replayStep={replayStep || 0}
+          isReplaying={isReplaying}
+          isAutoPlaying={isAutoPlaying}
+          onEnterReplay={enterReplay}
+          onStepBack={stepReplayBack}
+          onStepForward={stepReplayForward}
+          onJumpToStart={() => enterReplay(0)}
+          onToggleAutoPlay={toggleAutoReplay}
+          onExitReplay={exitReplay}
+        />
 
         <GameControls
           canUndo={canUndo}

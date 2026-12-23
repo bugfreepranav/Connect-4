@@ -3,6 +3,7 @@ import {
   PLAYER_1,
   PLAYER_2,
   ROWS,
+  buildBoardAtStep,
   checkWinner,
   createEmptyBoard,
   getAvailableRow,
@@ -152,5 +153,25 @@ describe('gameLogic', () => {
     expect(placeDisc(board, 0, COLS, PLAYER_1)).toBe(board);
     expect(placeDisc(board, Number.NaN, 0, PLAYER_1)).toBe(board);
     expect(placeDisc(board, 1.5, 2, PLAYER_1)).toBe(board);
+  });
+
+  test('buildBoardAtStep reconstructs board state accurately and clamps step', () => {
+    const history = [
+      { row: 5, col: 3, player: PLAYER_1 },
+      { row: 4, col: 3, player: PLAYER_2 },
+      { row: 5, col: 2, player: PLAYER_1 },
+    ];
+
+    const empty = buildBoardAtStep(history, -5);
+    expect(empty.flat().every((cell) => cell === null)).toBe(true);
+
+    const step1 = buildBoardAtStep(history, 1);
+    expect(step1[5][3]).toBe(PLAYER_1);
+    expect(step1[4][3]).toBeNull();
+
+    const stepEnd = buildBoardAtStep(history, 99);
+    expect(stepEnd[5][3]).toBe(PLAYER_1);
+    expect(stepEnd[4][3]).toBe(PLAYER_2);
+    expect(stepEnd[5][2]).toBe(PLAYER_1);
   });
 });

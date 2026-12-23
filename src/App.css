@@ -102,6 +102,11 @@ body {
   border-color: rgba(148, 163, 184, 0.55);
 }
 
+.status-banner--replay {
+  border-color: rgba(56, 189, 248, 0.75);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
+}
+
 /* Mode & AI Difficulty Selector */
 .mode-selector {
   width: 100%;
@@ -428,6 +433,43 @@ body {
   to {
     transform: translateY(2px);
   }
+}
+
+.game-board--replaying {
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25),
+    0 18px 36px rgba(2, 6, 23, 0.55);
+}
+
+.replay-controls {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.replay-controls--active {
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+}
+
+.replay-controls__label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #bae6fd;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-controls__buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 /* Controls & Buttons */

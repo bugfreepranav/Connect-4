@@ -129,3 +129,26 @@ export function placeDisc(board, row, col, player) {
       : r
   );
 }
+
+/**
+ * Reconstruct a 6x7 board after applying the first `step` moves from history.
+ */
+export function buildBoardAtStep(history, step) {
+  const board = createEmptyBoard();
+  const clamped = Math.max(0, Math.min(history.length, step));
+  for (let i = 0; i < clamped; i += 1) {
+    const move = history[i];
+    if (
+      move &&
+      Number.isInteger(move.row) &&
+      Number.isInteger(move.col) &&
+      move.row >= 0 &&
+      move.row < ROWS &&
+      move.col >= 0 &&
+      move.col < COLS
+    ) {
+      board[move.row][move.col] = move.player;
+    }
+  }
+  return board;
+}

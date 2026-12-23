@@ -12,6 +12,9 @@ export function StatusBanner({
   isAiMode = false,
   aiPlayer = null,
   isAiThinking = false,
+  isReplaying = false,
+  replayStep = 0,
+  totalMoves = 0,
 }) {
   const activePlayer = winner ? PLAYERS[winner] : PLAYERS[currentPlayer];
   const isAiWinner = isAiMode && winner === aiPlayer;
@@ -24,7 +27,10 @@ export function StatusBanner({
     : `${activePlayer.name}'s Turn (${activePlayer.colorLabel})`;
   let stateClass = `status-banner--${activePlayer.tokenClass}`;
 
-  if (winner) {
+  if (isReplaying) {
+    message = `Replay Mode: Move ${replayStep} of ${totalMoves}`;
+    stateClass = 'status-banner--replay';
+  } else if (winner) {
     message = isAiMode
       ? isAiWinner
         ? 'AI Wins!'
@@ -43,7 +49,7 @@ export function StatusBanner({
       aria-live="polite"
       data-testid="status-banner"
     >
-      {!isDraw && (
+      {!isDraw && !isReplaying && (
         <DiscToken
           player={winner || currentPlayer}
           size="sm"

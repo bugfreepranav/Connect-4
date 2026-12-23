@@ -54,26 +54,30 @@ function isNativeInteractiveTarget(target) {
  */
 export function GameBoard({ isModalOpen = false }) {
   const {
-    board,
+    displayBoard,
     currentPlayer,
     winner,
-    winningCells,
+    displayWinningCells,
     isDraw,
     lastMove,
     isAiMode,
     aiPlayer,
     isAiTurn,
+    isReplaying,
     dropDisc,
+    stepReplayBack,
+    stepReplayForward,
+    exitReplay,
   } = useGame();
 
   const [hoveredCol, setHoveredCol] = useState(null);
   const boardWrapperRef = useRef(null);
   const isRoundOver = winner !== null || isDraw;
-  const isBoardLocked = isRoundOver || isAiTurn;
+  const isBoardLocked = isRoundOver || isAiTurn || isReplaying;
 
   const winningKeySet = useMemo(
-    () => new Set(winningCells.map(([r, c]) => `${r}-${c}`)),
-    [winningCells]
+    () => new Set(displayWinningCells.map(([r, c]) => `${r}-${c}`)),
+    [displayWinningCells]
   );
 
   const handleSelectCol = (col) => {
@@ -83,7 +87,7 @@ export function GameBoard({ isModalOpen = false }) {
   };
 
   useEffect(() => {
-    if (isBoardLocked || isModalOpen) {
+    if (isModalOpen) {
       return undefined;
     }
 
@@ -97,9 +101,27 @@ export function GameBoard({ isModalOpen = false }) {
         return;
       }
 
+      if (isReplaying) {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          stepReplayBack();
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          stepReplayForward();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          exitReplay();
+        }
+        return;
+      }
+
+      if (isBoardLocked) {
+        return;
+      }
+
       if (event.key >= '1' && event.key <= '7') {
         const col = Number(event.key) - 1;
-        if (getAvailableRow(board, col) !== -1) {
+        if (getAvailableRow(displayBoard, col) !== -1) {
           event.preventDefault();
           setHoveredCol(col);
           dropDisc(col);
@@ -110,7 +132,7 @@ export function GameBoard({ isModalOpen = false }) {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         const delta = event.key === 'ArrowRight' ? 1 : -1;
-        const nextCol = getNextPlayableCol(board, hoveredCol, delta);
+        const nextCol = getNextPlayableCol(displayBoard, hoveredCol, delta);
         if (nextCol !== null) {
           setHoveredCol(nextCol);
           boardWrapperRef.current
@@ -124,7 +146,7 @@ export function GameBoard({ isModalOpen = false }) {
         (event.key === 'Enter' || event.key === ' ') &&
         !isNativeInteractiveTarget(event.target) &&
         hoveredCol !== null &&
-        getAvailableRow(board, hoveredCol) !== -1
+        getAvailableRow(displayBoard, hoveredCol) !== -1
       ) {
         event.preventDefault();
         dropDisc(hoveredCol);
@@ -133,7 +155,17 @@ export function GameBoard({ isModalOpen = false }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isBoardLocked, isModalOpen, board, hoveredCol, dropDisc]);
+  }, [
+    isBoardLocked,
+    isModalOpen,
+    isReplaying,
+    displayBoard,
+    hoveredCol,
+    dropDisc,
+    stepReplayBack,
+    stepReplayForward,
+    exitReplay,
+  ]);
 
   return (
     <section
@@ -148,7 +180,7 @@ export function GameBoard({ isModalOpen = false }) {
       }}
     >
       <ColumnIndicators
-        board={board}
+        board={displayBoard}
         currentPlayer={currentPlayer}
         hoveredCol={hoveredCol}
         isRoundOver={isBoardLocked}
@@ -157,11 +189,11 @@ export function GameBoard({ isModalOpen = false }) {
       />
 
       <div
-        className="game-board"
+        className={`game-board${isReplaying ? ' game-board--replaying' : ''}`}
         role="grid"
         aria-label="6 by 7 Connect Four grid"
       >
-        {board.map((rowValues, rowIndex) => (
+        {displayBoard.map((rowValues, rowIndex) => (
           <div key={rowIndex} className="game-board__row" role="row">
             {rowValues.map((cellValue, colIndex) => {
               const cellKey = `${rowIndex}-${colIndex}`;
@@ -171,7 +203,7 @@ export function GameBoard({ isModalOpen = false }) {
                 lastMove.row === rowIndex &&
                 lastMove.col === colIndex;
               const isColPlayable =
-                !isBoardLocked && getAvailableRow(board, colIndex) !== -1;
+                !isBoardLocked && getAvailableRow(displayBoard, colIndex) !== -1;
               const occupantName = cellValue
                 ? isAiMode
                   ? cellValue === aiPlayer

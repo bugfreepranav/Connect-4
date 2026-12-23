@@ -4,10 +4,12 @@ import React, {
   useEffect,
   useReducer,
   useRef,
+  useState,
 } from 'react';
 import {
   PLAYER_1,
   PLAYER_2,
+  buildBoardAtStep,
   checkWinner,
   createEmptyBoard,
   getAvailableRow,
@@ -32,9 +34,12 @@ export const ACTION_TYPES = {
   CONFIRM_GAME_MODE: 'CONFIRM_GAME_MODE',
   CANCEL_GAME_MODE: 'CANCEL_GAME_MODE',
   SET_AI_DIFFICULTY: 'SET_AI_DIFFICULTY',
+  SET_REPLAY_STEP: 'SET_REPLAY_STEP',
+  EXIT_REPLAY: 'EXIT_REPLAY',
 };
 
 const AI_MOVE_DELAY_MS = 250;
+const AUTO_REPLAY_DELAY_MS = 600;
 export const SCORES_STORAGE_KEY = 'connect4_scores_v1';
 
 function createEmptyScores() {
@@ -142,6 +147,7 @@ export function createInitialState(overrides = {}) {
     winningCells: [],
     isDraw: false,
     history: [],
+    replayStep: null,
     scoresByMode,
     scores: scoresByMode[gameMode],
     gameMode,
@@ -152,7 +158,7 @@ export function createInitialState(overrides = {}) {
 }
 
 export function canUndoState(state) {
-  if (state.history.length === 0) {
+  if (state.history.length === 0 || state.replayStep !== null) {
     return false;
   }
   if (state.gameMode === GAME_MODES.AI) {
@@ -171,7 +177,12 @@ export function canUndoState(state) {
 export function gameReducer(state, action) {
   switch (action.type) {
     case ACTION_TYPES.DROP_DISC: {
-      if (state.winner !== null || state.isDraw || state.pendingGameMode) {
+      if (
+        state.winner !== null ||
+        state.isDraw ||
+        state.pendingGameMode ||
+        state.replayStep !== null
+      ) {
         return state;
       }
 
@@ -326,6 +337,7 @@ export function gameReducer(state, action) {
         isDraw: false,
         history: [],
         pendingGameMode: null,
+        replayStep: null,
       };
     }
 
@@ -416,6 +428,34 @@ export function gameReducer(state, action) {
       };
     }
 
+    case ACTION_TYPES.SET_REPLAY_STEP: {
+      if (state.history.length === 0) {
+        return state;
+      }
+      const nextStep = Math.max(
+        0,
+        Math.min(state.history.length, action.step)
+      );
+      if (state.replayStep === nextStep) {
+        return state;
+      }
+      return {
+        ...state,
+        replayStep: nextStep,
+        pendingGameMode: null,
+      };
+    }
+
+    case ACTION_TYPES.EXIT_REPLAY: {
+      if (state.replayStep === null) {
+        return state;
+      }
+      return {
+        ...state,
+        replayStep: null,
+      };
+    }
+
     default:
       return state;
   }
@@ -427,6 +467,7 @@ export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, () =>
     createInitialState({ scoresByMode: loadScoresByMode() })
   );
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
 
   useEffect(() => {
     saveScores(state.scoresByMode);
@@ -435,12 +476,31 @@ export function GameProvider({ children }) {
   const isAiMode = state.gameMode === GAME_MODES.AI;
   const isRoundOver = state.winner !== null || state.isDraw;
   const isModeSwitchPending = Boolean(state.pendingGameMode);
+  const isReplaying = state.replayStep !== null;
   const isAiTurn =
     isAiMode &&
     !isRoundOver &&
     !isModeSwitchPending &&
+    !isReplaying &&
     state.currentPlayer === state.aiPlayer;
   const aiRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!isAutoPlaying || !isReplaying) {
+      return undefined;
+    }
+    if (state.replayStep >= state.history.length) {
+      setIsAutoPlaying(false);
+      return undefined;
+    }
+    const timerId = setTimeout(() => {
+      dispatch({
+        type: ACTION_TYPES.SET_REPLAY_STEP,
+        step: state.replayStep + 1,
+      });
+    }, AUTO_REPLAY_DELAY_MS);
+    return () => clearTimeout(timerId);
+  }, [isAutoPlaying, isReplaying, state.replayStep, state.history.length]);
 
   useEffect(() => {
     if (!isAiTurn) {
@@ -525,22 +585,86 @@ export function GameProvider({ children }) {
   }, [isAiTurn, state.board, state.aiPlayer, state.aiDifficulty]);
 
   const dropDisc = (col) => {
-    if (isAiTurn || isModeSwitchPending) {
+    if (isAiTurn || isModeSwitchPending || isReplaying) {
       return;
     }
     dispatch({ type: ACTION_TYPES.DROP_DISC, col });
   };
-  const undoMove = () => dispatch({ type: ACTION_TYPES.UNDO_MOVE });
-  const startNewRound = () => dispatch({ type: ACTION_TYPES.NEW_ROUND });
-  const resetGame = () => dispatch({ type: ACTION_TYPES.RESET_GAME });
-  const setGameMode = (mode) =>
+  const undoMove = () => {
+    setIsAutoPlaying(false);
+    dispatch({ type: ACTION_TYPES.UNDO_MOVE });
+  };
+  const startNewRound = () => {
+    setIsAutoPlaying(false);
+    dispatch({ type: ACTION_TYPES.NEW_ROUND });
+  };
+  const resetGame = () => {
+    setIsAutoPlaying(false);
+    dispatch({ type: ACTION_TYPES.RESET_GAME });
+  };
+  const setGameMode = (mode) => {
+    setIsAutoPlaying(false);
     dispatch({ type: ACTION_TYPES.REQUEST_GAME_MODE, mode });
-  const confirmGameMode = () =>
+  };
+  const confirmGameMode = () => {
+    setIsAutoPlaying(false);
     dispatch({ type: ACTION_TYPES.CONFIRM_GAME_MODE });
+  };
   const cancelGameMode = () =>
     dispatch({ type: ACTION_TYPES.CANCEL_GAME_MODE });
   const setAiDifficulty = (difficulty) =>
     dispatch({ type: ACTION_TYPES.SET_AI_DIFFICULTY, difficulty });
+  const enterReplay = (step = 0) => {
+    setIsAutoPlaying(false);
+    dispatch({ type: ACTION_TYPES.SET_REPLAY_STEP, step });
+  };
+  const stepReplayBack = () => {
+    setIsAutoPlaying(false);
+    const nextStep =
+      state.replayStep === null
+        ? Math.max(0, state.history.length - 1)
+        : Math.max(0, state.replayStep - 1);
+    dispatch({ type: ACTION_TYPES.SET_REPLAY_STEP, step: nextStep });
+  };
+  const stepReplayForward = () => {
+    setIsAutoPlaying(false);
+    if (state.replayStep === null) {
+      return;
+    }
+    dispatch({
+      type: ACTION_TYPES.SET_REPLAY_STEP,
+      step: Math.min(state.history.length, state.replayStep + 1),
+    });
+  };
+  const exitReplay = () => {
+    setIsAutoPlaying(false);
+    dispatch({ type: ACTION_TYPES.EXIT_REPLAY });
+  };
+  const toggleAutoReplay = () => {
+    if (state.history.length === 0) {
+      return;
+    }
+    if (!isReplaying || state.replayStep >= state.history.length) {
+      dispatch({ type: ACTION_TYPES.SET_REPLAY_STEP, step: 0 });
+      setIsAutoPlaying(true);
+      return;
+    }
+    setIsAutoPlaying((prev) => !prev);
+  };
+
+  const displayBoard = isReplaying
+    ? buildBoardAtStep(state.history, state.replayStep)
+    : state.board;
+  const displayLastMove = isReplaying
+    ? state.replayStep > 0
+      ? state.history[state.replayStep - 1]
+      : null
+    : state.history[state.history.length - 1] || null;
+  const displayWinningCells = isReplaying
+    ? state.replayStep === state.history.length
+      ? state.winningCells
+      : []
+    : state.winningCells;
 
   const value = {
     ...state,
@@ -548,7 +672,11 @@ export function GameProvider({ children }) {
     isAiTurn,
     isAiThinking: isAiTurn,
     isModeSwitchPending,
-    lastMove: state.history[state.history.length - 1] || null,
+    isReplaying,
+    isAutoPlaying,
+    displayBoard,
+    displayWinningCells,
+    lastMove: displayLastMove,
     canUndo: canUndoState(state),
     dropDisc,
     undoMove,
@@ -558,6 +686,11 @@ export function GameProvider({ children }) {
     confirmGameMode,
     cancelGameMode,
     setAiDifficulty,
+    enterReplay,
+    stepReplayBack,
+    stepReplayForward,
+    exitReplay,
+    toggleAutoReplay,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

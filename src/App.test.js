@@ -661,4 +661,125 @@ describe('Connect Four App', () => {
     expect(undoneHumanWin.history).toHaveLength(6);
     expect(undoneHumanWin.currentPlayer).toBe(PLAYER_1);
   });
+
+  test('supports move replay (step back/forward, auto-play/pause, keyboard, AI pause, undo lock)', () => {
+    jest.useFakeTimers();
+    try {
+      render(<App />);
+
+      // Replay controls hidden on empty board
+      expect(
+        screen.queryByRole('group', { name: /move replay controls/i })
+      ).not.toBeInTheDocument();
+
+      // Play a 7-move P1 win in 2P mode
+      [0, 0, 1, 1, 2, 2, 3].forEach((col) => {
+        fireEvent.click(screen.getByTestId(`col-indicator-${col}`));
+      });
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Player 1 Wins!'
+      );
+
+      // Step backward enters replay mode at move 6/7, clears winning highlights, disables Undo
+      fireEvent.click(
+        screen.getByRole('button', { name: /step backward in move history/i })
+      );
+      expect(screen.getByTestId('replay-status')).toHaveTextContent(
+        'Replay: 6 / 7'
+      );
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Replay Mode: Move 6 of 7'
+      );
+      expect(screen.getByTestId('cell-5-3')).toHaveAttribute(
+        'data-player',
+        'empty'
+      );
+      expect(screen.getByTestId('cell-5-0')).toHaveAttribute(
+        'data-winning',
+        'false'
+      );
+      expect(
+        screen.getByRole('button', { name: /undo last move/i })
+      ).toBeDisabled();
+
+      // Drop keys are ignored during replay; ArrowRight restores move 7/7 + winning highlight
+      fireEvent.keyDown(document.body, { key: '6' });
+      expect(screen.getByTestId('cell-5-5')).toHaveAttribute(
+        'data-player',
+        'empty'
+      );
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+      expect(screen.getByTestId('replay-status')).toHaveTextContent(
+        'Replay: 7 / 7'
+      );
+      expect(screen.getByTestId('cell-5-3')).toHaveAttribute('data-player', '1');
+      expect(screen.getByTestId('cell-5-0')).toHaveAttribute(
+        'data-winning',
+        'true'
+      );
+
+      // Auto-replay starts from move 0 and advances on timer; Pause stops it
+      fireEvent.click(screen.getByRole('button', { name: /play auto-replay/i }));
+      expect(screen.getByTestId('replay-status')).toHaveTextContent(
+        'Replay: 0 / 7'
+      );
+      act(() => {
+        jest.advanceTimersByTime(650);
+      });
+      expect(screen.getByTestId('replay-status')).toHaveTextContent(
+        'Replay: 1 / 7'
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /pause auto-replay/i })
+      );
+      act(() => {
+        jest.advanceTimersByTime(1300);
+      });
+      expect(screen.getByTestId('replay-status')).toHaveTextContent(
+        'Replay: 1 / 7'
+      );
+
+      // Escape exits replay back to live game
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'Player 1 Wins!'
+      );
+      expect(
+        screen.getByRole('button', { name: /undo last move/i })
+      ).toBeEnabled();
+
+      // Replay pauses AI turn when entered mid-game in vs AI mode
+      fireEvent.click(
+        screen.getByRole('button', { name: /play single-player mode against ai/i })
+      );
+      fireEvent.click(screen.getByTestId('col-indicator-3'));
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /step backward in move history/i })
+      );
+      expect(screen.getByTestId('replay-status')).toHaveTextContent(
+        'Replay: 0 / 1'
+      );
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('1');
+
+      // Exiting replay resumes AI turn cleanly
+      fireEvent.click(
+        screen.getByRole('button', { name: /exit replay and return to live game/i })
+      );
+      expect(screen.getByTestId('status-banner')).toHaveTextContent(
+        'AI is thinking...'
+      );
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(screen.getByTestId('moves-count')).toHaveTextContent('2');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

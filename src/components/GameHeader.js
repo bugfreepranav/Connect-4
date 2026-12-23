@@ -11,6 +11,9 @@ export function GameHeader({
   isAiMode = false,
   aiPlayer,
   isAiThinking = false,
+  isReplaying = false,
+  replayStep = 0,
+  totalMoves = 0,
 }) {
   return (
     <header className="game-header">
@@ -27,6 +30,9 @@ export function GameHeader({
         isAiMode={isAiMode}
         aiPlayer={aiPlayer}
         isAiThinking={isAiThinking}
+        isReplaying={isReplaying}
+        replayStep={replayStep}
+        totalMoves={totalMoves}
       />
     </header>
   );
