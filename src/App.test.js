@@ -239,7 +239,7 @@ describe('Connect Four App', () => {
         screen.getByRole('button', { name: /play two-player mode/i })
       );
       fireEvent.click(
-        screen.getByRole('button', { name: /confirm switching game mode/i })
+        screen.getByRole('button', { name: /switch mode/i })
       );
       act(() => {
         jest.advanceTimersByTime(300);
@@ -565,7 +565,7 @@ describe('Connect Four App', () => {
       expect(screen.getByTestId('moves-count')).toHaveTextContent('3');
 
       fireEvent.click(
-        screen.getByRole('button', { name: /confirm switching game mode/i })
+        screen.getByRole('button', { name: /switch mode/i })
       );
       expect(screen.getByTestId('moves-count')).toHaveTextContent('0');
 

@@ -83,7 +83,7 @@ export function ModeSelector({
             <ActionButton
               variant="primary"
               onClick={onConfirmModeChange}
-              ariaLabel="Confirm switching game mode"
+              ariaLabel="Switch Mode — reset current round and keep saved scores"
             >
               Switch Mode
             </ActionButton>
