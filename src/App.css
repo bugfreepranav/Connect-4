@@ -364,6 +364,8 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
@@ -428,7 +430,7 @@ body {
 }
 
 .disc-token--latest {
-  animation: disc-drop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: disc-drop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .disc-token--winning {
@@ -457,11 +459,18 @@ body {
 }
 
 @keyframes disc-drop {
-  from {
-    transform: translateY(-28%) scale(0.92);
-    opacity: 0.8;
+  0% {
+    transform: translateY(var(--drop-offset, -120%)) scale(0.96);
+    opacity: 0.85;
   }
-  to {
+  72% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  86% {
+    transform: translateY(-10%) scale(1.01, 0.99);
+  }
+  100% {
     transform: translateY(0) scale(1);
     opacity: 1;
   }
@@ -653,8 +662,21 @@ body {
   }
 
   .app-shell {
-    padding: 14px 10px;
+    padding: max(14px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
     align-items: flex-start;
+  }
+
+  .mode-confirm {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .mode-confirm__actions {
+    justify-content: center;
   }
 
   .scoreboard {
@@ -687,7 +709,10 @@ body {
   }
 
   .column-indicator {
-    height: 26px;
+    height: 40px;
+    min-height: 40px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .game-board {
@@ -706,6 +731,19 @@ body {
     height: calc(100% - 20px);
   }
 
+  .replay-controls--active {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .replay-controls__buttons {
+    justify-content: center;
+  }
+
+  .replay-controls__buttons .action-btn--md {
+    min-width: 44px;
+  }
+
   .game-controls {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -713,8 +751,10 @@ body {
   }
 
   .action-btn--md {
+    min-height: 44px;
     padding: 10px 12px;
     font-size: 0.85rem;
+    touch-action: manipulation;
   }
 }
 

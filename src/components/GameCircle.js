@@ -49,6 +49,7 @@ export function GameCircle({
         size="lg"
         isWinning={isWinning}
         isLatest={isLatest}
+        dropRow={isLatest ? row : undefined}
       />
     </button>
   );

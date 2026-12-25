@@ -10,6 +10,7 @@ export function DiscToken({
   isWinning = false,
   isLatest = false,
   isPreview = false,
+  dropRow,
 }) {
   const playerClass = player ? PLAYERS[player]?.tokenClass : 'empty';
   const classes = [
@@ -23,7 +24,12 @@ export function DiscToken({
     .filter(Boolean)
     .join(' ');
 
-  return <span className={classes} aria-hidden="true" />;
+  const style =
+    isLatest && Number.isInteger(dropRow) && dropRow >= 0
+      ? { '--drop-offset': `-${(dropRow + 1) * 112}%` }
+      : undefined;
+
+  return <span className={classes} style={style} aria-hidden="true" />;
 }
 
 export default DiscToken;
