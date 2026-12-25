@@ -28,7 +28,9 @@ function ConnectFourShell() {
     replayStep,
     isReplaying,
     isAutoPlaying,
+    isMuted,
     undoMove,
+    toggleMute,
     startNewRound,
     resetGame,
     setGameMode,
@@ -144,6 +146,8 @@ function ConnectFourShell() {
           onOpenRules={() => setIsRulesOpen(true)}
           onShareLink={handleShareLink}
           shareFeedback={shareFeedback}
+          isMuted={isMuted}
+          onToggleMute={toggleMute}
         />
       </main>
 

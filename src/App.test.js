@@ -10,6 +10,7 @@ import {
 } from './context/GameContext';
 import { createAiWorker } from './utils/aiWorkerClient';
 import { GAME_MODES } from './utils/aiPlayer';
+import { MUTE_STORAGE_KEY } from './utils/soundEffects';
 import { COLS, PLAYER_1, PLAYER_2, ROWS } from './utils/gameLogic';
 
 describe('Connect Four App', () => {
@@ -876,5 +877,28 @@ describe('Connect Four App', () => {
         configurable: true,
       });
     }
+  });
+
+  test('toggles sound mute button and persists preference in localStorage', () => {
+    const { unmount } = render(<App />);
+
+    const muteBtn = screen.getByRole('button', { name: /mute sound effects/i });
+    expect(muteBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(muteBtn).toHaveTextContent('Sound: On');
+
+    fireEvent.click(muteBtn);
+    const unmuteBtn = screen.getByRole('button', {
+      name: /unmute sound effects/i,
+    });
+    expect(unmuteBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(unmuteBtn).toHaveTextContent('Sound: Off');
+    expect(window.localStorage.getItem(MUTE_STORAGE_KEY)).toBe('true');
+
+    // Remounting reads persisted mute state
+    unmount();
+    render(<App />);
+    expect(
+      screen.getByRole('button', { name: /unmute sound effects/i })
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 });

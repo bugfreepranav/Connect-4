@@ -24,6 +24,7 @@ import {
 } from '../utils/aiPlayer';
 import { createAiWorker } from '../utils/aiWorkerClient';
 import { decodeGameFromSearch } from '../utils/shareLink';
+import { loadMuted, playSound, saveMuted } from '../utils/soundEffects';
 
 export const ACTION_TYPES = {
   DROP_DISC: 'DROP_DISC',
@@ -494,10 +495,30 @@ export function GameProvider({ children }) {
     hydrateInitialState()
   );
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => loadMuted());
+  const prevHistoryLengthRef = useRef(state.history.length);
 
   useEffect(() => {
     saveScores(state.scoresByMode);
   }, [state.scoresByMode]);
+
+  useEffect(() => {
+    saveMuted(isMuted);
+  }, [isMuted]);
+
+  useEffect(() => {
+    const prevLen = prevHistoryLengthRef.current;
+    prevHistoryLengthRef.current = state.history.length;
+    if (state.history.length > prevLen) {
+      if (state.winner !== null) {
+        playSound('win', { muted: isMuted });
+      } else if (state.isDraw) {
+        playSound('draw', { muted: isMuted });
+      } else {
+        playSound('drop', { muted: isMuted });
+      }
+    }
+  }, [state.history.length, state.winner, state.isDraw, isMuted]);
 
   const isAiMode = state.gameMode === GAME_MODES.AI;
   const isRoundOver = state.winner !== null || state.isDraw;
@@ -617,8 +638,20 @@ export function GameProvider({ children }) {
     dispatch({ type: ACTION_TYPES.DROP_DISC, col });
   };
   const undoMove = () => {
+    if (canUndoState(state)) {
+      playSound('undo', { muted: isMuted });
+    }
     setIsAutoPlaying(false);
     dispatch({ type: ACTION_TYPES.UNDO_MOVE });
+  };
+  const toggleMute = () => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      if (!next) {
+        playSound('ui', { muted: false });
+      }
+      return next;
+    });
   };
   const startNewRound = () => {
     setIsAutoPlaying(false);
@@ -700,12 +733,14 @@ export function GameProvider({ children }) {
     isModeSwitchPending,
     isReplaying,
     isAutoPlaying,
+    isMuted,
     displayBoard,
     displayWinningCells,
     lastMove: displayLastMove,
     canUndo: canUndoState(state),
     dropDisc,
     undoMove,
+    toggleMute,
     startNewRound,
     resetGame,
     setGameMode,

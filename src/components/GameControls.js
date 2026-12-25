@@ -13,6 +13,8 @@ export function GameControls({
   onOpenRules,
   onShareLink,
   shareFeedback = '',
+  isMuted = false,
+  onToggleMute,
 }) {
   return (
     <div className="game-controls-wrapper">
@@ -53,6 +55,16 @@ export function GameControls({
             ariaLabel="Copy shareable link to current game"
           >
             Share Link
+          </ActionButton>
+        )}
+        {onToggleMute && (
+          <ActionButton
+            variant={isMuted ? 'secondary' : 'ghost'}
+            onClick={onToggleMute}
+            ariaLabel={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+            ariaPressed={isMuted}
+          >
+            {isMuted ? 'Sound: Off' : 'Sound: On'}
           </ActionButton>
         )}
       </div>
