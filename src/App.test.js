@@ -15,6 +15,7 @@ import { COLS, PLAYER_1, PLAYER_2, ROWS } from './utils/gameLogic';
 describe('Connect Four App', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
     createAiWorker.mockReset();
     createAiWorker.mockReturnValue(null);
   });
@@ -838,5 +839,42 @@ describe('Connect Four App', () => {
     expect(secondDisc.style.getPropertyValue('--drop-offset')).toBe('-560%');
     expect(firstDisc).not.toHaveClass('disc-token--latest');
     expect(firstDisc.style.getPropertyValue('--drop-offset')).toBe('');
+  });
+
+  test('hydrates game state from shareable URL without polluting scores and copies share link', async () => {
+    window.history.replaceState(null, '', '/?m=0011223');
+    render(<App />);
+
+    expect(screen.getByTestId('status-banner')).toHaveTextContent(
+      'Player 1 Wins!'
+    );
+    expect(screen.getByTestId('win-line-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('moves-count')).toHaveTextContent('7');
+    // Saved scoreboard must remain 0 when opening a shared link
+    expect(screen.getByLabelText('Player 1 score')).toHaveTextContent('0');
+
+    // Share Link with clipboard API copies URL and shows feedback
+    const originalClipboard = navigator.clipboard;
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    try {
+      fireEvent.click(
+        screen.getByRole('button', { name: /copy shareable link/i })
+      );
+      expect(await screen.findByTestId('share-status')).toHaveTextContent(
+        'Link copied!'
+      );
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining('?m=0011223')
+      );
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      });
+    }
   });
 });

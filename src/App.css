@@ -523,12 +523,28 @@ body {
 }
 
 /* Controls & Buttons */
+.game-controls-wrapper {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
 .game-controls {
   width: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
+}
+
+.share-status {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #bae6fd;
+  text-align: center;
+  word-break: break-all;
 }
 
 .action-btn {
@@ -748,6 +764,10 @@ body {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+
+  .game-controls > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .action-btn--md {

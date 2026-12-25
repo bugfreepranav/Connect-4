@@ -23,6 +23,7 @@ import {
   chooseAiMove,
 } from '../utils/aiPlayer';
 import { createAiWorker } from '../utils/aiWorkerClient';
+import { decodeGameFromSearch } from '../utils/shareLink';
 
 export const ACTION_TYPES = {
   DROP_DISC: 'DROP_DISC',
@@ -463,9 +464,34 @@ export function gameReducer(state, action) {
 
 const GameContext = createContext(null);
 
+export function hydrateInitialState(
+  search = typeof window !== 'undefined' ? window.location.search : ''
+) {
+  const scoresByMode = loadScoresByMode();
+  const decoded = decodeGameFromSearch(search);
+  if (!decoded) {
+    return createInitialState({ scoresByMode });
+  }
+
+  // Replay moves with empty scores so opening a shared link never inflates localStorage.
+  let hydrated = createInitialState({
+    gameMode: decoded.gameMode,
+    aiDifficulty: decoded.aiDifficulty,
+  });
+  for (const col of decoded.moves) {
+    hydrated = gameReducer(hydrated, { type: ACTION_TYPES.DROP_DISC, col });
+  }
+
+  return {
+    ...hydrated,
+    scoresByMode,
+    scores: scoresByMode[decoded.gameMode],
+  };
+}
+
 export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, () =>
-    createInitialState({ scoresByMode: loadScoresByMode() })
+    hydrateInitialState()
   );
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
 

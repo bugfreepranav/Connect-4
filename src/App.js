@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
+import { buildShareUrl } from './utils/shareLink';
 import GameHeader from './components/GameHeader';
 import ModeSelector from './components/ModeSelector';
 import ScoreBoard from './components/ScoreBoard';
@@ -42,7 +43,47 @@ function ConnectFourShell() {
   } = useGame();
 
   const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState('');
+  const shareTimerRef = useRef(null);
   const isRoundOver = winner !== null || isDraw;
+
+  useEffect(
+    () => () => {
+      if (shareTimerRef.current) {
+        clearTimeout(shareTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const handleShareLink = async () => {
+    const url = buildShareUrl({ history, gameMode, aiDifficulty });
+    try {
+      window.history.replaceState(null, '', url);
+    } catch {
+      // Ignore history API restrictions in embedded contexts.
+    }
+
+    let message = `Share URL: ${url}`;
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === 'function'
+    ) {
+      try {
+        await navigator.clipboard.writeText(url);
+        message = 'Link copied!';
+      } catch {
+        message = `Share URL: ${url}`;
+      }
+    }
+
+    setShareFeedback(message);
+    if (shareTimerRef.current) {
+      clearTimeout(shareTimerRef.current);
+    }
+    shareTimerRef.current = setTimeout(() => setShareFeedback(''), 3000);
+  };
 
   return (
     <div className="app-shell">
@@ -101,6 +142,8 @@ function ConnectFourShell() {
           onNewRound={startNewRound}
           onResetGame={resetGame}
           onOpenRules={() => setIsRulesOpen(true)}
+          onShareLink={handleShareLink}
+          shareFeedback={shareFeedback}
         />
       </main>
 
