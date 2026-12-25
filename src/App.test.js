@@ -817,4 +817,26 @@ describe('Connect Four App', () => {
     fireEvent.click(screen.getByRole('button', { name: /undo last move/i }));
     expect(screen.queryByTestId('win-line-overlay')).not.toBeInTheDocument();
   });
+
+  test('sets row-aware --drop-offset on latest dropped disc and clears it on previous disc', () => {
+    render(<App />);
+
+    // First drop in column 0 lands at bottom row (index 5 -> -672%)
+    fireEvent.click(screen.getByTestId('col-indicator-0'));
+    const firstDisc = screen
+      .getByTestId('cell-5-0')
+      .querySelector('.disc-token');
+    expect(firstDisc).toHaveClass('disc-token--latest');
+    expect(firstDisc.style.getPropertyValue('--drop-offset')).toBe('-672%');
+
+    // Second drop in column 0 lands at row index 4 -> -560%, clearing previous disc
+    fireEvent.click(screen.getByTestId('col-indicator-0'));
+    const secondDisc = screen
+      .getByTestId('cell-4-0')
+      .querySelector('.disc-token');
+    expect(secondDisc).toHaveClass('disc-token--latest');
+    expect(secondDisc.style.getPropertyValue('--drop-offset')).toBe('-560%');
+    expect(firstDisc).not.toHaveClass('disc-token--latest');
+    expect(firstDisc.style.getPropertyValue('--drop-offset')).toBe('');
+  });
 });
